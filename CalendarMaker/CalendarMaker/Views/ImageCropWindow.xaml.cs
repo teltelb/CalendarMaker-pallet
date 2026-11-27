@@ -1,10 +1,9 @@
 using System;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using CalendarMaker.Services;
 using CalendarMaker.ViewModels;
 
 namespace CalendarMaker.Views
@@ -25,37 +24,30 @@ namespace CalendarMaker.Views
         private Point _dragStart;
         private Rect _dragStartCrop;
 
+        /// <summary>今の用紙の向きに合わせた比率（横レイアウト 2:3 / 縦レイアウト 3:2）で編集する。</summary>
         public ImageCropWindow(MonthImageRow row)
-            : this(row, 3.0 / 2.0)
-        {
-        }
-
-        public ImageCropWindow(MonthImageRow row, double targetAspectRatio)
         {
             _row = row ?? throw new ArgumentNullException(nameof(row));
-            _targetAspectRatio = targetAspectRatio <= 0 ? 3.0 / 2.0 : targetAspectRatio;
+            _targetAspectRatio = row.TargetAspect;
             InitializeComponent();
 
-            if (string.IsNullOrWhiteSpace(_row.ImagePath) || !File.Exists(_row.ImagePath))
+            Title = $"画像の切り抜き - {row.MonthLabel}（{(row.UseTall ? "縦長 2:3" : "横長 3:2")}）";
+            GuideText.Text = $"枠をドラッグで移動、枠の外をクリックでその位置へ、ホイールで拡大/縮小（{(row.UseTall ? "縦長 2:3" : "横長 3:2")} 固定）";
+
+            var info = ImageLoader.GetInfo(_row.ImagePath);
+            var source = ImageLoader.Load(_row.ImagePath, CropMath.Full, 1800);
+            if (info is null || source is null)
             {
-                MessageBox.Show("画像ファイルが見つかりません。");
-                Close();
+                MessageBox.Show("画像ファイルを読み込めません。", "画像の切り抜き", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Loaded += (_, __) => Close();
                 return;
             }
 
-            var bi = new BitmapImage();
-            bi.BeginInit();
-            bi.CacheOption = BitmapCacheOption.OnLoad;
-            bi.UriSource = new Uri(_row.ImagePath, UriKind.Absolute);
-            bi.EndInit();
-            bi.Freeze();
-
-            PreviewImage.Source = bi;
-
-            _imageAspectRatio = bi.PixelHeight > 0 ? (double)bi.PixelWidth / bi.PixelHeight : _targetAspectRatio;
+            PreviewImage.Source = source;
+            _imageAspectRatio = info.Value.Aspect;
             _normalizedRatio = _targetAspectRatio / _imageAspectRatio;
 
-            _cropRect = NormalizeToTarget(_row.CropRect);
+            _cropRect = NormalizeToTarget(_row.ActiveCrop);
             Loaded += (_, __) => UpdateOverlay();
         }
 
@@ -191,7 +183,7 @@ namespace CalendarMaker.Views
 
         private void Ok_Click(object sender, RoutedEventArgs e)
         {
-            _row.CropRect = _cropRect;
+            _row.ActiveCrop = _cropRect;
             DialogResult = true;
             Close();
         }

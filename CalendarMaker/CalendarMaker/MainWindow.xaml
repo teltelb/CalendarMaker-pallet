@@ -2,121 +2,163 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:CalendarMaker.ViewModels"
-        xmlns:views="clr-namespace:CalendarMaker.Views"
-        xmlns:conv="clr-namespace:CalendarMaker.Converters"
-        xmlns:core="clr-namespace:CalendarMaker"
         PreviewKeyDown="MainWindow_PreviewKeyDown"
-        Title="Calendar Maker" Width="1400" Height="900">
+        Closing="MainWindow_Closing"
+        Title="{Binding WindowTitle}" Width="1400" Height="900"
+        MinWidth="1000" MinHeight="640">
     <Window.DataContext>
         <vm:MainViewModel/>
     </Window.DataContext>
 
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="420"/>
-        </Grid.ColumnDefinitions>
+    <Window.Resources>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#5F6368"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,10,8"/>
+        </Style>
+        <Style x:Key="ToolButton" TargetType="Button">
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="MinWidth" Value="70"/>
+        </Style>
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
+            <Setter Property="Background" Value="#1A73E8"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#1A73E8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="Padding" Value="6,3"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="Padding" Value="4,3"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+    </Window.Resources>
 
-        <!-- 左側のプレビュー領域。ズームやパンの挙動を調整したい場合はここを編集。 -->
-        <DockPanel Grid.Column="0" Background="#ECEFF1">
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="8">
-                <TextBlock Text="ページ:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <Button Content="←"
-                        Width="34"
-                        Margin="0,0,6,0"
-                        ToolTip="前の月へ"
-                        Click="PrevPage_Click"/>
-                <ComboBox Width="160" ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Month}"/>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <Button Content="→"
-                        Width="34"
-                        Margin="6,0,0,0"
-                        ToolTip="次の月へ"
-                        Click="NextPage_Click"/>
+    <DockPanel>
+        <!-- ツールバー -->
+        <Border DockPanel.Dock="Top" Background="#FFFFFF" BorderBrush="#DADCE0" BorderThickness="0,0,0,1" Padding="10,8">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="新規" Style="{StaticResource ToolButton}" Click="NewProject_Click" ToolTip="設定を初期状態に戻します"/>
+                    <Button Content="開く…" Style="{StaticResource ToolButton}" Click="OpenProject_Click" ToolTip="保存した設定を開きます (Ctrl+O)"/>
+                    <Button Content="保存" Style="{StaticResource ToolButton}" Click="SaveProject_Click" ToolTip="設定を保存します (Ctrl+S)"/>
+                    <Button Content="名前を付けて保存…" Style="{StaticResource ToolButton}" Click="SaveProjectAs_Click"/>
+                    <Rectangle Width="1" Fill="#DADCE0" Margin="6,2,12,2"/>
+                    <Button Content="PDF 出力…" Style="{StaticResource PrimaryButton}" Click="ExportPdf_Click" ToolTip="PDF に書き出します (Ctrl+E)"/>
+                    <Button Content="印刷…" Style="{StaticResource ToolButton}" Click="Print_Click" ToolTip="プリンタで印刷します (Ctrl+P)"/>
+                </StackPanel>
+                <TextBlock Text="{Binding OutputSummary}" Foreground="#5F6368" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+            </DockPanel>
+        </Border>
 
-                <TextBlock Text="  ズーム:" VerticalAlignment="Center" Margin="12,0,6,0"/>
-                <Slider x:Name="ZoomSlider" Minimum="0.1" Maximum="2.0" Value="0.70" Width="200"/>
-            </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="440"/>
+            </Grid.ColumnDefinitions>
 
-            <ScrollViewer x:Name="PreviewScroll"
-                          HorizontalScrollBarVisibility="Auto"
-                          VerticalScrollBarVisibility="Auto"
-                          Background="#ECEFF1"
-                          PreviewMouseWheel="PreviewScroll_PreviewMouseWheel"
-                          PreviewMouseLeftButtonDown="PreviewScroll_PreviewMouseLeftButtonDown"
-                          PreviewMouseMove="PreviewScroll_PreviewMouseMove"
-                          PreviewMouseLeftButtonUp="PreviewScroll_PreviewMouseLeftButtonUp"
-                          MouseLeave="PreviewScroll_MouseLeave"
-                          LostMouseCapture="PreviewScroll_LostMouseCapture">
-                <Grid>
-                    <Grid x:Name="ZoomHost"
-                          HorizontalAlignment="Center"
-                          VerticalAlignment="Top"
-                          Margin="16"
-                          UseLayoutRounding="True" SnapsToDevicePixels="True"
-                          RenderOptions.BitmapScalingMode="HighQuality">
-                        <Grid.LayoutTransform>
-                            <ScaleTransform ScaleX="{Binding ElementName=ZoomSlider, Path=Value}"
-                                            ScaleY="{Binding ElementName=ZoomSlider, Path=Value}"/>
-                        </Grid.LayoutTransform>
+            <!-- 左：プレビュー -->
+            <DockPanel Grid.Column="0" Background="#ECEFF1">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="10,8">
+                    <Button Content="◀" Width="34" Click="PrevPage_Click" ToolTip="前のページ (PageUp)"/>
+                    <ComboBox Width="170" Margin="6,0" ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex}"
+                              DisplayMemberPath="DisplayName"/>
+                    <Button Content="▶" Width="34" Click="NextPage_Click" ToolTip="次のページ (PageDown)"/>
 
-                        <Grid.Effect>
-                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.35"/>
-                        </Grid.Effect>
+                    <TextBlock Text="ズーム" VerticalAlignment="Center" Margin="18,0,6,0"/>
+                    <Slider x:Name="ZoomSlider" Minimum="0.1" Maximum="2.0" Value="0.7" Width="160" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Value, ElementName=ZoomSlider, StringFormat={}{0:P0}}" Width="44" VerticalAlignment="Center" Margin="6,0"/>
+                    <Button Content="全体を表示" Padding="10,2" Click="FitZoom_Click"/>
+                    <CheckBox x:Name="SafeAreaCheck" Content="安全領域を表示" IsChecked="True" VerticalAlignment="Center" Margin="14,0,0,0"
+                              ToolTip="断裁でずれても切れないよう、大事なものを置く内側の目安（印刷には出ません）"/>
+                </StackPanel>
 
-                        <!-- DIPサイズのページを1枚だけ表示。枠線や影の雰囲気はこの中で調整。 -->
-                        <Border Width="{x:Static core:PageSpec.PageDipW}"
-                                Height="{x:Static core:PageSpec.PageDipH}"
-                                BorderBrush="#9AA0A6" BorderThickness="1" Background="White">
-                            <Grid>
-                                <views:MonthPageView DataContext="{Binding CurrentPage}"/>
-                                <Rectangle IsHitTestVisible="False" Stroke="#55FF4081" StrokeThickness="1"
-                                           StrokeDashArray="4 3" Margin="48,48,48,48"/>
-                            </Grid>
-                        </Border>
+                <ScrollViewer x:Name="PreviewScroll"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              Background="#ECEFF1"
+                              PreviewMouseWheel="PreviewScroll_PreviewMouseWheel"
+                              PreviewMouseLeftButtonDown="PreviewScroll_PreviewMouseLeftButtonDown"
+                              PreviewMouseMove="PreviewScroll_PreviewMouseMove"
+                              PreviewMouseLeftButtonUp="PreviewScroll_PreviewMouseLeftButtonUp"
+                              MouseLeave="PreviewScroll_MouseLeave"
+                              LostMouseCapture="PreviewScroll_LostMouseCapture">
+                    <Grid>
+                        <Grid x:Name="ZoomHost"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Margin="16"
+                              UseLayoutRounding="True" SnapsToDevicePixels="True"
+                              RenderOptions.BitmapScalingMode="HighQuality">
+                            <Grid.LayoutTransform>
+                                <ScaleTransform ScaleX="{Binding ElementName=ZoomSlider, Path=Value}"
+                                                ScaleY="{Binding ElementName=ZoomSlider, Path=Value}"/>
+                            </Grid.LayoutTransform>
+                            <Grid.Effect>
+                                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.35"/>
+                            </Grid.Effect>
+
+                            <Border Width="{Binding CurrentPage.DesignDipW}"
+                                    Height="{Binding CurrentPage.DesignDipH}"
+                                    BorderBrush="#9AA0A6" BorderThickness="1" Background="White">
+                                <Grid>
+                                    <ContentControl x:Name="PageHost" Focusable="False"/>
+                                    <Rectangle IsHitTestVisible="False" Stroke="#55FF4081" StrokeThickness="1"
+                                               StrokeDashArray="4 3" Margin="18.9"
+                                               Visibility="{Binding IsChecked, ElementName=SafeAreaCheck, Converter={StaticResource BoolToVisibility}}"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
                     </Grid>
-                </Grid>
-            </ScrollViewer>
-        </DockPanel>
+                </ScrollViewer>
+            </DockPanel>
 
-        <!-- 右側の設定パネル。タブの追加・削除はこの中で行う。 -->
-        <ScrollViewer Grid.Column="1"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled"
-                      Background="#F6F7F9">
-            <Border Padding="12"
-                    Background="White"
-                    BorderBrush="#DADCE0"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Margin="12">
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button Content="適用"
-                                Width="110"
-                                Padding="14,6"
-                                Click="Rebuild_Click"/>
-                        <TextBlock Text="変更をプレビューに反映します。"
-                                   Foreground="#555"
-                                   VerticalAlignment="Center"
-                                   Margin="10,0,0,0"/>
-                    </StackPanel>
+            <!-- 右：設定 -->
+            <Border Grid.Column="1" Background="#F6F7F9" BorderBrush="#DADCE0" BorderThickness="1,0,0,0">
+                <TabControl x:Name="SettingsTabs" Margin="8" Background="White" Padding="0">
 
-                    <TabControl BorderThickness="0"
-                                Background="Transparent">
-                        <TabItem Header="基本設定">
-                            <StackPanel Margin="8">
-                                <TextBlock Text="基本設定" FontWeight="Bold" FontSize="16" Margin="0,0,0,10"/>
-                                <TextBlock Text="開始月と開始曜日を設定します。プレビューは左側に反映されます。"
-                                           Foreground="#555"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,12"/>
+                    <!-- 基本設定 -->
+                    <TabItem Header="基本設定">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="14">
+                                <TextBlock Text="用紙とレイアウト" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="縦用紙は「写真が上・カレンダーが下」、横用紙は「写真が左・カレンダーが右」になります。"/>
+                                <ComboBox ItemsSource="{Binding PaperOptions}" DisplayMemberPath="Label"
+                                          SelectedValuePath="Value" SelectedValue="{Binding Paper}"/>
 
+                                <TextBlock Text="期間" Style="{StaticResource SectionTitle}" Margin="0,14,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="90"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="開始" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding YearOptions}" SelectedItem="{Binding StartYear}" ItemStringFormat="{}{0}年"/>
+                                    <ComboBox Grid.Column="3" ItemsSource="{Binding MonthOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding StartMonthNumber}"/>
+                                </Grid>
+                                <TextBlock Text="{Binding PeriodText, StringFormat=（{0} の12か月）}" Foreground="#5F6368" Margin="90,0,0,8"/>
+
+                                <TextBlock Text="表示" Style="{StaticResource SectionTitle}" Margin="0,14,0,6"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="90"/>
@@ -125,198 +167,295 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="開始月" VerticalAlignment="Center" Margin="0,0,8,8"/>
-                                    <DatePicker Grid.Row="0" Grid.Column="1"
-                                                SelectedDate="{Binding StartMonthDateTime, Mode=TwoWay}"
-                                                Margin="0,0,0,8"/>
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="開始曜日" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <ComboBox Grid.Row="1" Grid.Column="1"
-                                              ItemsSource="{Binding StartWeekdayOptions}"
-                                              SelectedItem="{Binding Settings.StartWeekday}"/>
+                                    <TextBlock Grid.Row="0" Text="週の始まり" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding StartWeekdayOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding StartWeekday}"/>
+                                    <TextBlock Grid.Row="1" Text="月名" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding MonthNameStyleOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding MonthNameStyle}"/>
+                                    <TextBlock Grid.Row="2" Text="曜日" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding WeekdayStyleOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding WeekdayStyle}"/>
                                 </Grid>
+                                <CheckBox Content="年の横に和暦を表示する（例：2026年（令和8年））" IsChecked="{Binding ShowEra}" Margin="90,2,0,10"/>
+
+                                <Border Background="#E8F0FE" CornerRadius="6" Padding="10" Margin="0,14,0,0">
+                                    <TextBlock TextWrapping="Wrap" Foreground="#174EA6">
+                                        <Run FontWeight="SemiBold" Text="作り方"/>
+                                        <LineBreak/>
+                                        <Run Text="① 用紙と期間を選ぶ　② 「月別画像」で写真を入れる　③ 「表紙」で文字を入れる　④ 必要なら「記念日」を追加　⑤ 上の「PDF 出力…」"/>
+                                        <LineBreak/>
+                                        <Run Text="設定はすべて自動でプレビューに反映され、終了時にも自動保存されます。"/>
+                                    </TextBlock>
+                                </Border>
                             </StackPanel>
-                        </TabItem>
+                        </ScrollViewer>
+                    </TabItem>
 
-                        <TabItem Header="月別画像">
-                            <StackPanel Margin="8">
-                                <TextBlock Text="月別画像（開始月から順）" FontWeight="Bold" Margin="0,0,0,10"/>
-                                <TextBlock Text="各月の上部に表示する画像を設定します。画像ファイルをドラッグ&amp;ドロップするとまとめて設定できます。行同士をドラッグ&amp;ドロップすると画像だけ別の月へ移動できます。行をダブルクリックすると切り抜き位置を調整できます（3:2）。"
-                                           Foreground="#555"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,12"/>
+                    <!-- 表紙 -->
+                    <TabItem Header="表紙">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="14">
+                                <CheckBox Content="表紙を付ける（表紙＋12か月＝13ページ）" IsChecked="{Binding CoverEnabled}" FontWeight="SemiBold"/>
 
-                                <DataGrid x:Name="MonthImagesGrid"
-                                          ItemsSource="{Binding ImageRows}"
-                                          AutoGenerateColumns="False"
-                                          CanUserAddRows="False"
-                                          CanUserDeleteRows="False"
-                                          IsReadOnly="True"
-                                          HeadersVisibility="Column"
-                                          AllowDrop="True"
-                                          PreviewMouseLeftButtonDown="MonthImagesGrid_PreviewMouseLeftButtonDown"
-                                          PreviewMouseMove="MonthImagesGrid_PreviewMouseMove"
-                                          PreviewDragOver="MonthImagesGrid_PreviewDragOver"
-                                          Drop="MonthImagesGrid_Drop"
-                                          MouseDoubleClick="MonthImagesGrid_MouseDoubleClick"
-                                          PreviewKeyDown="MonthImagesGrid_PreviewKeyDown"
-                                          RowBackground="White"
-                                          AlternatingRowBackground="#F6F7F9"
-                                          RowHeight="56"
-                                          GridLinesVisibility="Horizontal">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="年月日" Binding="{Binding MonthLabel}" Width="90"/>
-                                        <DataGridTemplateColumn Header="画像プレビュー" Width="140">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                 <DataTemplate>
-                                                    <Border Width="120" Height="50" BorderBrush="#CCC" BorderThickness="1" ClipToBounds="True">
-                                                        <Border.Background>
-                                                            <ImageBrush ImageSource="{Binding Preview}"
-                                                                        Viewbox="{Binding CropRect}"
-                                                                        ViewboxUnits="RelativeToBoundingBox"
-                                                                        Stretch="UniformToFill"/>
-                                                        </Border.Background>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                        </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="画像名" Binding="{Binding ImageName}" Width="*"/>
-                                        <DataGridTemplateColumn Header="操作" Width="210">
-                                            <DataGridTemplateColumn.CellTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                        <Button Content="参照..." Margin="0,0,6,0" Tag="{Binding}" Click="ImageBrowseRow_Click"/>
-                                                        <Button Content="↑" Width="30" Margin="0,0,4,0" Tag="{Binding}" Click="ImageUpRow_Click" ToolTip="上へ"/>
-                                                        <Button Content="↓" Width="30" Tag="{Binding}" Click="ImageDownRow_Click" ToolTip="下へ"/>
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </DataGridTemplateColumn.CellTemplate>
-                                        </DataGridTemplateColumn>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <StackPanel IsEnabled="{Binding CoverEnabled}">
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="表紙には12か月分の写真が並びます。写真の切り抜きは「月別画像」で設定したものを、表紙の枠に合わせて使います。"/>
+
+                                    <TextBlock Text="タイトル" Style="{StaticResource SectionTitle}"/>
+                                    <Grid>
+                                        <TextBox x:Name="CoverTitleBox" Text="{Binding CoverTitle, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+                                        <TextBlock Text="{Binding CoverTitlePlaceholder, StringFormat=空欄なら「{0}」}" Foreground="#9AA0A6"
+                                                   IsHitTestVisible="False" Margin="8,4,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=CoverTitleBox}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+
+                                    <TextBlock Text="サブタイトル" Style="{StaticResource SectionTitle}" Margin="0,8,0,6"/>
+                                    <TextBox Text="{Binding CoverSubtitle, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
+
+                                    <TextBlock Text="文字の色" Style="{StaticResource SectionTitle}" Margin="0,8,0,6"/>
+                                    <ItemsControl ItemsSource="{Binding ColorOptions}" Margin="0,0,0,6">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Width="30" Height="30" Margin="0,0,6,6" Padding="0"
+                                                        ToolTip="{Binding Label}" Tag="{Binding Value}" Click="ColorSwatch_Click"
+                                                        BorderBrush="#BDC1C6">
+                                                    <Border Width="22" Height="22" CornerRadius="11" Background="{Binding Value}"/>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="色コード" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                                        <TextBox Width="110" Text="{Binding CoverTextColor, UpdateSourceTrigger=LostFocus}" KeyDown="CommitOnEnter_KeyDown"
+                                                 ToolTip="#RRGGBB の形で入力（例：#E8779F）"/>
+                                        <Border Width="28" Height="22" Margin="8,0,0,8" BorderBrush="#BDC1C6" BorderThickness="1"
+                                                Background="{Binding CoverTextColor, FallbackValue=Black}"/>
+                                    </StackPanel>
+
+                                    <TextBlock Text="写真の並べ方" Style="{StaticResource SectionTitle}" Margin="0,8,0,6"/>
+                                    <ComboBox ItemsSource="{Binding CoverLayoutOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding CoverLayout}"/>
+
+                                    <Button Content="表紙をプレビューに表示" HorizontalAlignment="Left" Padding="12,4" Margin="0,8,0,0" Click="ShowCover_Click"/>
+                                </StackPanel>
                             </StackPanel>
-                        </TabItem>
+                        </ScrollViewer>
+                    </TabItem>
 
-                        <TabItem Header="記念日">
-                            <StackPanel Margin="8">
-                                <TextBlock Text="記念日" FontWeight="Bold" FontSize="16" Margin="0,0,0,10"/>
-                                <TextBlock Text="追加した記念日は、該当日の枠内に赤文字で表示されます。"
-                                           Foreground="#555"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,12"/>
+                    <!-- 月別画像 -->
+                    <TabItem Header="月別画像">
+                        <DockPanel Margin="14">
+                            <StackPanel DockPanel.Dock="Top">
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8">
+                                    <Run Text="写真をこの一覧へドラッグ＆ドロップすると、落とした月から順に入ります。行どうしのドラッグで入れ替え（Ctrl で複製）、ダブルクリックで切り抜き調整、Delete で削除。"/>
+                                    <LineBreak/>
+                                    <Run Text="今の用紙の写真枠："/><Run Text="{Binding CropAspectText, Mode=OneWay}" FontWeight="SemiBold"/>
+                                </TextBlock>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Button Content="写真をまとめて追加…" Style="{StaticResource ToolButton}" Click="AddImages_Click"
+                                            ToolTip="複数選んだ写真を、選択中の月（未選択なら最初の月）から順に入れます"/>
+                                    <Button Content="すべてクリア" Style="{StaticResource ToolButton}" Click="ClearAllImages_Click"/>
+                                </StackPanel>
+                            </StackPanel>
 
-                                <Grid Margin="0,0,0,10">
+                            <DataGrid x:Name="MonthImagesGrid"
+                                      ItemsSource="{Binding ImageRows}"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      CanUserDeleteRows="False"
+                                      CanUserSortColumns="False"
+                                      CanUserReorderColumns="False"
+                                      IsReadOnly="True"
+                                      SelectionMode="Single"
+                                      HeadersVisibility="Column"
+                                      AllowDrop="True"
+                                      PreviewMouseLeftButtonDown="MonthImagesGrid_PreviewMouseLeftButtonDown"
+                                      PreviewMouseMove="MonthImagesGrid_PreviewMouseMove"
+                                      PreviewDragOver="MonthImagesGrid_PreviewDragOver"
+                                      Drop="MonthImagesGrid_Drop"
+                                      MouseDoubleClick="MonthImagesGrid_MouseDoubleClick"
+                                      PreviewKeyDown="MonthImagesGrid_PreviewKeyDown"
+                                      SelectionChanged="MonthImagesGrid_SelectionChanged"
+                                      RowBackground="White"
+                                      AlternatingRowBackground="#F6F7F9"
+                                      RowHeight="58"
+                                      GridLinesVisibility="Horizontal"
+                                      HorizontalGridLinesBrush="#E8EAED">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="月" Binding="{Binding MonthLabel}" Width="62"/>
+                                    <DataGridTemplateColumn Header="写真" Width="86">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border Width="{Binding ThumbWidth}" Height="50" BorderBrush="#CCC" BorderThickness="1"
+                                                        Background="#F1F3F4" ClipToBounds="True" HorizontalAlignment="Center">
+                                                    <Image Source="{Binding Preview}" Stretch="UniformToFill"/>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="ファイル" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding ImageName}" ToolTip="{Binding ImagePath}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="操作" Width="148">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="参照" Padding="6,1" Margin="0,0,3,0" Tag="{Binding}" Click="ImageBrowseRow_Click" ToolTip="写真を選ぶ"/>
+                                                    <Button Content="✂" Width="24" Margin="0,0,3,0" Tag="{Binding}" Click="ImageCropRow_Click" ToolTip="切り抜きを調整"
+                                                            IsEnabled="{Binding HasImage}"/>
+                                                    <Button Content="↑" Width="22" Margin="0,0,3,0" Tag="{Binding}" Click="ImageUpRow_Click" ToolTip="前の月と入れ替え"/>
+                                                    <Button Content="↓" Width="22" Margin="0,0,3,0" Tag="{Binding}" Click="ImageDownRow_Click" ToolTip="次の月と入れ替え"/>
+                                                    <Button Content="✕" Width="22" Tag="{Binding}" Click="ImageClearRow_Click" ToolTip="写真を外す"
+                                                            IsEnabled="{Binding HasImage}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
+
+                    <!-- 記念日 -->
+                    <TabItem Header="記念日">
+                        <DockPanel Margin="14">
+                            <StackPanel DockPanel.Dock="Top">
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="記念日は該当日の枠内に赤文字で表示されます。一覧の行を選ぶと下の欄に読み込まれ、更新・削除できます。"/>
+                                <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="60"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="日付" VerticalAlignment="Center" Margin="0,0,8,8"/>
-                                    <DatePicker Grid.Row="0" Grid.Column="1" x:Name="AnnivDate" Margin="0,0,0,8"/>
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="名称" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="AnnivLabel" VerticalContentAlignment="Center"/>
-
-                                    <Button Grid.RowSpan="2" Grid.Column="2"
-                                            Content="追加"
-                                            Padding="14,6"
-                                            Margin="10,0,0,0"
-                                            VerticalAlignment="Center"
-                                            Click="AddAnniv_Click"/>
+                                    <TextBlock Text="日付" Style="{StaticResource FieldLabel}"/>
+                                    <DatePicker Grid.Column="1" x:Name="AnnivDate" Margin="0,0,0,8" SelectedDateFormat="Long"/>
+                                    <TextBlock Grid.Row="1" Text="名称" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="AnnivLabel" KeyDown="AnnivLabel_KeyDown"/>
+                                    <CheckBox Grid.Row="2" Grid.Column="1" x:Name="AnnivYearly" Content="毎年くり返す（誕生日・結婚記念日など）" IsChecked="True"/>
                                 </Grid>
-
-                                <DataGrid ItemsSource="{Binding Settings.Anniversaries}"
-                                          AutoGenerateColumns="False"
-                                          CanUserAddRows="False"
-                                          CanUserDeleteRows="False"
-                                          IsReadOnly="True"
-                                          HeadersVisibility="Column"
-                                          RowBackground="White"
-                                          AlternatingRowBackground="#F6F7F9"
-                                          RowHeight="32"
-                                          GridLinesVisibility="Horizontal">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="日付" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="120"/>
-                                        <DataGridTextColumn Header="名称" Binding="{Binding Label}" Width="*"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <StackPanel Orientation="Horizontal" Margin="60,0,0,10">
+                                    <Button Content="追加" Style="{StaticResource ToolButton}" Click="AddAnniv_Click"/>
+                                    <Button Content="更新" Style="{StaticResource ToolButton}" Click="UpdateAnniv_Click"
+                                            IsEnabled="{Binding SelectedAnniversary, Converter={StaticResource NotNull}}"/>
+                                    <Button Content="削除" Style="{StaticResource ToolButton}" Click="DeleteAnniv_Click"
+                                            IsEnabled="{Binding SelectedAnniversary, Converter={StaticResource NotNull}}"/>
+                                    <Button Content="入力欄をクリア" Style="{StaticResource ToolButton}" Click="ClearAnnivInput_Click"/>
+                                </StackPanel>
                             </StackPanel>
-                        </TabItem>
 
-                        <TabItem Header="祝日">
-                            <StackPanel Margin="8">
-                                <TextBlock Text="祝日" FontWeight="Bold" FontSize="16" Margin="0,0,0,10"/>
-                                <TextBlock Text="外部データから祝日を取得します。開始月から12ヶ月分を対象に更新します。"
-                                           Foreground="#555"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,12"/>
+                            <DataGrid x:Name="AnnivGrid"
+                                      ItemsSource="{Binding Settings.Anniversaries}"
+                                      SelectedItem="{Binding SelectedAnniversary}"
+                                      SelectionChanged="AnnivGrid_SelectionChanged"
+                                      PreviewKeyDown="AnnivGrid_PreviewKeyDown"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      CanUserDeleteRows="False"
+                                      IsReadOnly="True"
+                                      SelectionMode="Single"
+                                      HeadersVisibility="Column"
+                                      RowBackground="White"
+                                      AlternatingRowBackground="#F6F7F9"
+                                      RowHeight="28"
+                                      GridLinesVisibility="Horizontal"
+                                      HorizontalGridLinesBrush="#E8EAED">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="日付" Binding="{Binding DateText}" Width="120"/>
+                                    <DataGridTextColumn Header="名称" Binding="{Binding Label}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                    <Button Content="祝日を更新"
-                                            Padding="14,6"
-                                            Click="RefreshHolidays_Click"/>
-
-                                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="最終更新: " Foreground="#555"/>
-                                            <TextBlock Text="{Binding Settings.HolidaysLastFetched, StringFormat={}{0:yyyy-MM-dd HH:mm}, TargetNullValue=未更新}"/>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="データ更新日: " Foreground="#555"/>
-                                            <TextBlock Text="{Binding Settings.HolidaysSourceLastModified, StringFormat={}{0:yyyy-MM-dd HH:mm}, TargetNullValue=不明}"/>
-                                        </StackPanel>
+                    <!-- 祝日 -->
+                    <TabItem Header="祝日">
+                        <DockPanel Margin="14">
+                            <StackPanel DockPanel.Dock="Top">
+                                <CheckBox Content="祝日を表示する（日付を赤くし、祝日名を入れる）" IsChecked="{Binding ShowHolidays}" FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="祝日データは起動時に自動で更新し、パソコンに保存します。インターネットに繋がっていなくても、前回のデータで表示できます。"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Button Content="祝日を更新" Style="{StaticResource ToolButton}" Click="RefreshHolidays_Click"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="6,0,0,0">
+                                        <TextBlock>
+                                            <Run Text="最終更新：" Foreground="#5F6368"/><Run Text="{Binding HolidaysLastFetched, Mode=OneWay, StringFormat={}{0:yyyy-MM-dd HH:mm}, TargetNullValue=未取得}"/>
+                                        </TextBlock>
+                                        <TextBlock>
+                                            <Run Text="データ更新日：" Foreground="#5F6368"/><Run Text="{Binding HolidaysSourceLastModified, Mode=OneWay, StringFormat={}{0:yyyy-MM-dd}, TargetNullValue=不明}"/>
+                                        </TextBlock>
                                     </StackPanel>
                                 </StackPanel>
-
-                                <Expander Header="祝日一覧（表示/非表示）" IsExpanded="False">
-                                    <DataGrid ItemsSource="{Binding Settings.Holidays}"
-                                              AutoGenerateColumns="False"
-                                              CanUserAddRows="False"
-                                              CanUserDeleteRows="False"
-                                              IsReadOnly="True"
-                                              HeadersVisibility="Column"
-                                              RowBackground="White"
-                                              AlternatingRowBackground="#F6F7F9"
-                                              RowHeight="28"
-                                              GridLinesVisibility="Horizontal"
-                                              MaxHeight="320">
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="日付" Binding="{Binding Date, StringFormat=yyyy-MM-dd}" Width="120"/>
-                                            <DataGridTextColumn Header="名称" Binding="{Binding Label}" Width="*"/>
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                </Expander>
+                                <TextBlock Text="{Binding HolidayStatusText}" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="この期間の祝日" Style="{StaticResource SectionTitle}"/>
                             </StackPanel>
-                        </TabItem>
 
-                        <TabItem Header="出力">
-                            <StackPanel Margin="8">
-                                <TextBlock Text="出力" FontWeight="Bold" FontSize="16" Margin="0,0,0,10"/>
-                                <TextBlock Text="必要に応じて適用してから、PDF出力や印刷を行ってください。" Foreground="#555" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                            <DataGrid ItemsSource="{Binding Settings.Holidays}"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      CanUserDeleteRows="False"
+                                      IsReadOnly="True"
+                                      HeadersVisibility="Column"
+                                      RowBackground="White"
+                                      AlternatingRowBackground="#F6F7F9"
+                                      RowHeight="26"
+                                      GridLinesVisibility="Horizontal"
+                                      HorizontalGridLinesBrush="#E8EAED">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="日付" Binding="{Binding Date, StringFormat=yyyy-MM-dd (ddd)}" Width="130"/>
+                                    <DataGridTextColumn Header="名称" Binding="{Binding Label}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
 
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Content="適用" Width="110" Click="Rebuild_Click"/>
-                                    <Button Content="PDF出力" Width="110" Margin="8,0,0,0" Click="ExportPdf_Click"/>
-                                    <Button Content="印刷" Width="110" Margin="8,0,0,0" Click="Print_Click"/>
-                                </StackPanel>
+                    <!-- 出力 -->
+                    <TabItem Header="出力">
+                        <StackPanel Margin="14">
+                            <TextBlock Text="出力" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="{Binding OutputSummary}" Margin="0,0,0,12"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                <Button Content="PDF 出力…" Style="{StaticResource PrimaryButton}" Click="ExportPdf_Click"/>
+                                <Button Content="印刷…" Style="{StaticResource ToolButton}" Click="Print_Click"/>
                             </StackPanel>
-                        </TabItem>
-                    </TabControl>
-                </StackPanel>
+                            <TextBlock Style="{StaticResource Hint}">
+                                <Run Text="・PDF は 300dpi の画像で各ページを作ります（用紙サイズどおり・余白なし）。"/>
+                                <LineBreak/>
+                                <Run Text="・印刷は、プリンタの印刷可能範囲に収まるよう自動で縮小します。"/>
+                                <LineBreak/>
+                                <Run Text="・プレビューのピンクの点線（安全領域）より外側は、断裁で切れることがあります。"/>
+                            </TextBlock>
+                        </StackPanel>
+                    </TabItem>
+                </TabControl>
             </Border>
-        </ScrollViewer>
-    </Grid>
+        </Grid>
+    </DockPanel>
 </Window>
-
-
-
-
-
-

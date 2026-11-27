@@ -1,59 +1,56 @@
-using System.Collections.ObjectModel;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
-using CalendarMaker.Models;
 
 namespace CalendarMaker.ViewModels
 {
-    public class CoverPageViewModel : ICalendarPageViewModel
+    /// <summary>
+    /// 表紙の表示データ。位置と大きさはすべてデザインサイズ上の DIP（絶対配置）。
+    /// 配置の計算は <see cref="Services.CoverLayoutBuilder"/> が行う。
+    /// </summary>
+    public class CoverPageViewModel : PageViewModelBase
     {
-        public string DisplayName => "表紙";
+        public override string DisplayName => "表紙";
 
-        public bool UseFixedHorizontalSpecLayout { get; set; }
+        public string Title { get; init; } = string.Empty;
+        public string Subtitle { get; init; } = string.Empty;
 
-        public double PageDipW { get; set; }
-        public double PageDipH { get; set; }
+        /// <summary>Freeze 済み（PDF 出力スレッドからも使う）。</summary>
+        public Brush TextBrush { get; init; } = Brushes.Black;
+        public Brush MarkBrush { get; init; } = Brushes.Gray;
 
-        public string Title { get; set; } = "CALENDAR";
-        public string Subtitle { get; set; } = string.Empty;
-        public Brush TextBrush { get; set; } = Brushes.Black;
+        public IReadOnlyList<CoverDecorLineViewModel> DecorLines { get; init; } = new List<CoverDecorLineViewModel>();
+        public IReadOnlyList<CoverTileViewModel> Tiles { get; init; } = new List<CoverTileViewModel>();
 
-        // Legacy layout (portrait, etc.)
-        public CoverLayoutType LayoutType { get; set; } = CoverLayoutType.Grid3x4;
+        public double TitleTop { get; init; }
+        public double TitleBoxHeight { get; init; }
+        public double TitleFontSize { get; init; }
 
-        // Fixed horizontal spec layout
-        public ObservableCollection<CoverDecorLineViewModel> DecorLines { get; set; } = new();
-        public double TitleTop { get; set; }
-        public double SubtitleTop { get; set; }
-        public double TitleBoxHeight { get; set; }
-        public double SubtitleBoxHeight { get; set; }
-        public double TitleFontSize { get; set; }
-        public double SubtitleFontSize { get; set; }
-
-        public ObservableCollection<CoverTileViewModel> Tiles { get; set; } = new();
+        public double SubtitleTop { get; init; }
+        public double SubtitleBoxHeight { get; init; }
+        public double SubtitleFontSize { get; init; }
     }
 
     public class CoverDecorLineViewModel
     {
-        public double X1 { get; set; }
-        public double X2 { get; set; }
-        public double Y { get; set; }
-        public double StrokeThickness { get; set; }
+        public double X1 { get; init; }
+        public double X2 { get; init; }
+        public double Y { get; init; }
+        public double StrokeThickness { get; init; }
     }
 
     public class CoverTileViewModel
     {
-        public string? ImagePath { get; set; }
+        public string ImagePath { get; init; } = string.Empty;
 
-        // Legacy: use stored 3:2 crop for preview-like collage.
-        public Rect ImageCropRect { get; set; } = new(0, 0, 1, 1);
-        public string Label { get; set; } = string.Empty;
+        /// <summary>タイルの縦横比に合わせ済みの切り抜き。</summary>
+        public Rect ImageCropRect { get; init; } = new(0, 0, 1, 1);
 
-        // Fixed horizontal spec: absolute placement on the page.
-        public double X { get; set; }
-        public double Y { get; set; }
-        public double W { get; set; }
-        public double H { get; set; }
+        public string Label { get; init; } = string.Empty;
+
+        public double X { get; init; }
+        public double Y { get; init; }
+        public double W { get; init; }
+        public double H { get; init; }
     }
 }
-

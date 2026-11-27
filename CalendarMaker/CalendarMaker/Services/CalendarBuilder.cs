@@ -2,98 +2,101 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Windows.Media;
 using CalendarMaker.Models;
 
 namespace CalendarMaker.Services
 {
     /// <summary>
-    /// 月表示のロジックをまとめたビルダー。
-    /// 日付セルの構成を変えたいときはまずこのクラスを確認してください。
+    /// 月の日付グリッドと見出し文字列を作る。状態を持たない純粋な処理だけを置く。
     /// </summary>
     public static class CalendarBuilder
     {
-        // カレンダーの行数。6にしておくとどの月でも欠けなく表示できる。
         private const int WeeksToDisplay = 6;
-
-        // 1週間の列数。開始曜日を変えても列数はここで固定。
         private const int DaysPerWeek = 7;
 
-        // 1セルに表示する記念日の上限。増やしたい場合は View 側の ItemsControl と合わせて調整。
-        private const int MaxDisplayAnniversaries = 3;
+        // 日付の色。月内 / 月外（薄い色）。
+        private static readonly Brush WeekdayBrush = Frozen(0x22, 0x22, 0x22);
+        private static readonly Brush SundayBrush = Frozen(0xCC, 0x00, 0x00);
+        private static readonly Brush SaturdayBrush = Frozen(0x00, 0x66, 0xCC);
+        private static readonly Brush OutWeekdayBrush = Frozen(0xB8, 0xB8, 0xB8);
+        private static readonly Brush OutSundayBrush = Frozen(0xEE, 0xA8, 0xA8);
+        private static readonly Brush OutSaturdayBrush = Frozen(0xA8, 0xC4, 0xEC);
+
+        private static readonly string[] WeekdaysJp = { "日", "月", "火", "水", "木", "金", "土" };
+        private static readonly string[] WeekdaysEn = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
+
+        private static readonly string[] TraditionalMonthNames =
+        {
+            "睦月", "如月", "弥生", "卯月", "皐月", "水無月", "文月", "葉月", "長月", "神無月", "霜月", "師走"
+        };
 
         /// <summary>
-        /// 指定年月の 6x7 グリッドを生成し、表示用の DayCell リストとして返します。
-        /// 例外日や特殊な配色を差し込みたい場合は、この処理にフックするのが近道です。
+        /// 指定年月の 6×7 グリッドを作る。
         /// </summary>
-        public static List<DayCell> BuildMonthGrid(int year, int month, DayOfWeek firstDayOfWeek, Dictionary<DateOnly, List<string>> annivs)
+        /// <param name="labels">日付ごとの表示名（祝日・記念日）</param>
+        /// <param name="holidays">祝日として赤くする日付</param>
+        /// <param name="maxDisplayLines">1セルに表示する名前の最大行数</param>
+        public static List<DayCell> BuildMonthGrid(
+            int year,
+            int month,
+            DayOfWeek firstDayOfWeek,
+            IReadOnlyDictionary<DateOnly, List<string>> labels,
+            IReadOnlySet<DateOnly> holidays,
+            int maxDisplayLines = 3)
         {
             var first = new DateOnly(year, month, 1);
             int daysInMonth = DateTime.DaysInMonth(year, month);
             int offset = ((int)first.DayOfWeek - (int)firstDayOfWeek + DaysPerWeek) % DaysPerWeek;
-            int baseSlots = offset + daysInMonth;
-            int targetCellCount = Math.Max(WeeksToDisplay * DaysPerWeek, (int)Math.Ceiling(baseSlots / (double)DaysPerWeek) * DaysPerWeek);
-            var cells = new List<DayCell>(targetCellCount);
+            int cellCount = Math.Max(WeeksToDisplay * DaysPerWeek, (int)Math.Ceiling((offset + daysInMonth) / (double)DaysPerWeek) * DaysPerWeek);
 
-            var prevMonth = first.AddMonths(-1);
-            int prevDays = DateTime.DaysInMonth(prevMonth.Year, prevMonth.Month);
-            for (int i = 0; i < offset; i++)
+            var cells = new List<DayCell>(cellCount);
+            var gridStart = first.AddDays(-offset);
+            int rowCount = cellCount / DaysPerWeek;
+
+            for (int i = 0; i < cellCount; i++)
             {
-                var d = new DateOnly(prevMonth.Year, prevMonth.Month, prevDays - offset + 1 + i);
-                cells.Add(MakeCell(d, false, annivs));
-            }
+                var date = gridStart.AddDays(i);
+                bool current = date.Month == month && date.Year == year;
+                bool isHoliday = holidays.Contains(date);
 
-            for (int d = 1; d <= daysInMonth; d++)
-                cells.Add(MakeCell(new DateOnly(year, month, d), true, annivs));
+                labels.TryGetValue(date, out var lines);
+                var filtered = (lines ?? new List<string>())
+                    .Where(l => !string.IsNullOrWhiteSpace(l))
+                    .Select(l => l.Trim())
+                    .Distinct()
+                    .ToList();
 
-            var nextStart = first.AddMonths(1);
-            while (cells.Count < targetCellCount)
-            {
-                var dayIndex = cells.Count - (offset + daysInMonth) + 1;
-                var d = new DateOnly(nextStart.Year, nextStart.Month, dayIndex);
-                cells.Add(MakeCell(d, false, annivs));
-            }
-
-            int rowCount = targetCellCount / DaysPerWeek;
-            for (int i = 0; i < cells.Count; i++)
-            {
-                int row = i / DaysPerWeek;
-                int column = i % DaysPerWeek;
-                var cell = cells[i];
-                cell.RowIndex = row;
-                cell.ColumnIndex = column;
-                cell.IsLastRow = row == rowCount - 1;
-                cell.IsLastColumn = column == DaysPerWeek - 1;
+                cells.Add(new DayCell
+                {
+                    Date = date,
+                    IsCurrentMonth = current,
+                    IsHoliday = isHoliday,
+                    AnniversaryLines = filtered,
+                    AnniversaryDisplayLines = current ? filtered.Take(maxDisplayLines).ToList() : Array.Empty<string>(),
+                    NumberBrush = PickBrush(date.DayOfWeek, isHoliday, current),
+                    RowIndex = i / DaysPerWeek,
+                    ColumnIndex = i % DaysPerWeek,
+                    IsLastRow = i / DaysPerWeek == rowCount - 1,
+                    IsLastColumn = i % DaysPerWeek == DaysPerWeek - 1
+                });
             }
 
             return cells;
         }
 
-        // 1日分のセル情報を組み立て。AnniversaryDisplayLines の並びはここで制御。
-        static DayCell MakeCell(DateOnly date, bool current, Dictionary<DateOnly, List<string>> annivs)
+        /// <summary>祝日 ＞ 日曜 ＞ 土曜 ＞ 平日 の順で色を決める。月外は同じ規則の薄い色。</summary>
+        public static Brush PickBrush(DayOfWeek dow, bool isHoliday, bool currentMonth)
         {
-            if (!annivs.TryGetValue(date, out var lines))
-            {
-                lines = new List<string>();
-            }
-
-            var filtered = lines.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim()).ToList();
-            var display = filtered.Take(MaxDisplayAnniversaries).ToList();
-            while (display.Count < MaxDisplayAnniversaries) display.Add(string.Empty);
-
-            return new DayCell
-            {
-                Date = date,
-                IsCurrentMonth = current,
-                AnniversaryLines = filtered,
-                AnniversaryDisplayLines = display,
-                AnniversaryLabel = filtered.Count > 0 ? string.Join(Environment.NewLine, filtered) : null
-            };
+            if (isHoliday || dow == DayOfWeek.Sunday) return currentMonth ? SundayBrush : OutSundayBrush;
+            if (dow == DayOfWeek.Saturday) return currentMonth ? SaturdayBrush : OutSaturdayBrush;
+            return currentMonth ? WeekdayBrush : OutWeekdayBrush;
         }
 
-        /// <summary>
-        /// 日本語ヘッダーに表示する和暦テキストを生成。
-        /// 表記ゆれ（例：元号略称）を変えたい場合はここを書き換えます。
-        /// </summary>
+        /// <summary>曜日行の文字色（列の曜日で決まる）。</summary>
+        public static Brush WeekdayHeaderBrush(DayOfWeek dow) => PickBrush(dow, false, true);
+
+        /// <summary>「2026年（令和8年）」。</summary>
         public static string FormatEraText(DateOnly d)
         {
             var culture = new CultureInfo("ja-JP") { DateTimeFormat = { Calendar = new JapaneseCalendar() } };
@@ -102,16 +105,26 @@ namespace CalendarMaker.Services
             return $"{d.Year}年（{wareki}）";
         }
 
-        /// <summary>
-        /// 曜日ラベルの配列を生成。英語表記などに差し替えたい場合はこの配列を入れ替えるだけでOK。
-        /// </summary>
-        public static string[] BuildWeekdayLabels(StartWeekday start)
+        public static string FormatMonthName(int month, MonthNameStyle style) => style switch
         {
-            string[] baseJP = { "日", "月", "火", "水", "木", "金", "土" };
-            var result = new string[7];
+            MonthNameStyle.JapaneseTraditional => TraditionalMonthNames[month - 1],
+            _ => CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month)
+        };
+
+        public static string[] BuildWeekdayLabels(StartWeekday start, WeekdayStyle style = WeekdayStyle.Japanese)
+        {
+            var src = style == WeekdayStyle.English ? WeekdaysEn : WeekdaysJp;
+            var result = new string[DaysPerWeek];
             int s = (int)start;
-            for (int i = 0; i < 7; i++) result[i] = baseJP[(s + i) % 7];
+            for (int i = 0; i < DaysPerWeek; i++) result[i] = src[(s + i) % DaysPerWeek];
             return result;
+        }
+
+        private static Brush Frozen(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
         }
     }
 }

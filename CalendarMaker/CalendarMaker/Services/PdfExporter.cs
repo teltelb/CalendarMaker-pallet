@@ -1,40 +1,37 @@
-﻿using CalendarMaker.ViewModels;
-using Microsoft.Win32;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
-using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using CalendarMaker.ViewModels;
+using CalendarMaker.Views;
+using QuestPDF.Fluent;
+using QuestPDF.Infrastructure;
 
 namespace CalendarMaker.Services
 {
     /// <summary>
-    /// PDF出力の手順をまとめたヘルパー。
-    /// ファイル名や保存形式を増やしたい場合はこのクラスで制御します。
+    /// PDF 出力。各ページを WPF で 300dpi の画像に描画し、用紙サイズの PDF ページへ1枚ずつ貼る。
+    /// WPF の部品を作るため、STA スレッドから呼ぶこと（UI スレッドでなくてよい）。
     /// </summary>
     public static class PdfExporter
     {
-        const int Dpi = PageSpec.PdfDpi;
-        const int PagePxW = PageSpec.PagePxW;
-        const int PagePxH = PageSpec.PagePxH;
-
-        public static void Export(IList<MonthPageViewModel> pages, IProgress<int>? progress = null, CancellationToken token = default)
+        public static void Export(IList<PageViewModelBase> pages, string filePath, IProgress<int>? progress = null, CancellationToken token = default)
         {
-            var sfd = new SaveFileDialog { Filter = "PDF ファイル (*.pdf)|*.pdf", FileName = "calendar.pdf" };
-            if (sfd.ShowDialog() != true) return;
+            if (pages.Count == 0) throw new InvalidOperationException("出力するページがありません。");
+
+            var spec = pages[0].Spec;
+            int dpi = PageSpec.PdfDpi;
+            int pxW = spec.PixelWidth(dpi);
+            int pxH = spec.PixelHeight(dpi);
 
             var images = new List<byte[]>(pages.Count);
             for (int i = 0; i < pages.Count; i++)
             {
                 token.ThrowIfCancellationRequested();
-                var png = RenderPageToPng(pages[i], PagePxW, PagePxH, Dpi);
-                images.Add(png);
-                progress?.Report((i + 1) * 50 / pages.Count);
+                images.Add(RenderPage(pages[i], pxW, pxH));
+                progress?.Report((i + 1) * 90 / pages.Count);
             }
 
             token.ThrowIfCancellationRequested();
@@ -45,45 +42,45 @@ namespace CalendarMaker.Services
                 {
                     container.Page(page =>
                     {
-                        page.Size(PageSizes.A4);
+                        page.Size((float)spec.WidthMm, (float)spec.HeightMm, Unit.Millimetre);
                         page.Margin(0);
-                        page.Content().Element(e => e.AlignCenter().AlignMiddle().Image(img).FitArea());
+                        // ページ画像は 300dpi の JPEG として作ってあるので、再圧縮・再サンプリングせずそのまま埋め込む
+                        page.Content().Image(img).FitArea().UseOriginalImage();
                     });
                 }
             });
 
-            try { doc.GeneratePdf(sfd.FileName); }
-            catch (Exception ex) { throw new InvalidOperationException("PDF生成に失敗しました。", ex); }
+            try
+            {
+                doc.GeneratePdf(filePath);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("PDF の生成に失敗しました。ファイルが他のアプリで開かれていないか確認してください。", ex);
+            }
 
             progress?.Report(100);
         }
 
-        // カレンダーページをWPFコントロールとして描画し、PNGバイト列へ変換。
-        // PNG以外の形式にしたい場合はエンコーダーを差し替える。
-        static byte[] RenderPageToPng(MonthPageViewModel vm, int w, int h, int dpi)
+        /// <summary>1ページを指定ピクセルで描画して JPEG にする。</summary>
+        public static byte[] RenderPage(PageViewModelBase vm, int pxW, int pxH)
         {
-            var control = new CalendarMaker.Views.MonthPageView
-            {
-                DataContext = vm,
-                Width = PageSpec.PageDipW,
-                Height = PageSpec.PageDipH,
-                UseLayoutRounding = true,
-                SnapsToDevicePixels = true
-            };
+            double pixelsPerDip = pxW / vm.DesignDipW;
+            var view = PageViewFactory.CreateArranged(vm, pixelsPerDip);
 
-            control.Measure(new System.Windows.Size(PageSpec.PageDipW, PageSpec.PageDipH));
-            control.Arrange(new System.Windows.Rect(0, 0, PageSpec.PageDipW, PageSpec.PageDipH));
-            control.UpdateLayout();
+            double dpiX = 96.0 * pxW / vm.DesignDipW;
+            double dpiY = 96.0 * pxH / vm.DesignDipH;
+            var rtb = new RenderTargetBitmap(pxW, pxH, dpiX, dpiY, PixelFormats.Pbgra32);
+            rtb.Render(view);
+            rtb.Freeze();
 
-            var rtb = new RenderTargetBitmap(w, h, dpi, dpi, PixelFormats.Pbgra32);
-            rtb.Render(control);
-
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(rtb));
+            // 透明部分を白にしてから JPEG 化
+            var flattened = new FormatConvertedBitmap(rtb, PixelFormats.Bgr24, null, 0);
+            var encoder = new JpegBitmapEncoder { QualityLevel = PageSpec.JpegQuality };
+            encoder.Frames.Add(BitmapFrame.Create(flattened));
             using var ms = new MemoryStream();
             encoder.Save(ms);
             return ms.ToArray();
         }
     }
 }
-

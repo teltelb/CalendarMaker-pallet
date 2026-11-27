@@ -4,116 +4,133 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using CalendarMaker.Services;
 
 namespace CalendarMaker.ViewModels
 {
     /// <summary>
-    /// 月ごとの画像設定をUIと同期するためのビューモデル。
-    /// プレビュー表示や追加のメタ情報を扱いたい場合はこのクラスを拡張します。
+    /// 「月別画像」タブの1行。画像パスと、2種類の切り抜き（横長 3:2 / 縦長 2:3）を持つ。
+    /// どちらを使うかは今の用紙の向きで決まる（<see cref="UseTall"/>）。
     /// </summary>
     public class MonthImageRow : INotifyPropertyChanged
     {
-        private static readonly Rect FullRect = new(0, 0, 1, 1);
-        private const double TargetAspectRatio = 3.0 / 2.0;
+        private const int ThumbnailPx = 240;
 
         private DateOnly _monthDate;
-        public DateOnly MonthDate { get => _monthDate; set { _monthDate = value; OnPropertyChanged(); OnPropertyChanged(nameof(MonthLabel)); } }
+        public DateOnly MonthDate
+        {
+            get => _monthDate;
+            set { _monthDate = value; OnPropertyChanged(); OnPropertyChanged(nameof(MonthLabel)); }
+        }
+
+        public string MonthLabel => $"{MonthDate.Year}/{MonthDate.Month:00}";
 
         private string _imagePath = string.Empty;
+        /// <summary>設定すると切り抜きは既定（中央の最大範囲）に戻る。</summary>
         public string ImagePath
         {
             get => _imagePath;
             set
             {
+                value ??= string.Empty;
                 if (_imagePath == value) return;
-                _imagePath = value ?? string.Empty;
-                TryLoadPreview(_imagePath);
+                _imagePath = value;
+                AspectRatio = ImageLoader.GetAspect(_imagePath);
                 ResetCropToDefault();
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ImageName));
+                OnPropertyChanged(nameof(HasImage));
+                OnPropertyChanged(nameof(Preview));
             }
         }
 
-        public string MonthLabel => $"{MonthDate.Year}/{MonthDate.Month:00}";
-        public string ImageName => string.IsNullOrEmpty(_imagePath) ? "" : Path.GetFileName(_imagePath);
+        public string ImageName => string.IsNullOrEmpty(_imagePath) ? "（未設定）" : Path.GetFileName(_imagePath);
+        public bool HasImage => !string.IsNullOrEmpty(_imagePath);
 
-        private ImageSource? _preview;
-        public ImageSource? Preview { get => _preview; private set { _preview = value; OnPropertyChanged(); } }
+        /// <summary>回転補正後の 幅÷高さ。読めなければ null。</summary>
+        public double? AspectRatio { get; private set; }
 
-        private double? _aspectRatio;
-        public double? AspectRatio { get => _aspectRatio; private set { if (_aspectRatio == value) return; _aspectRatio = value; OnPropertyChanged(); } }
-
-        // 画像パスから軽量プレビューを読み込み。
-        // 読み込みサイズやサムネイル品質を変えたい場合はここを調整。
-        private Rect _cropRect = FullRect;
+        private Rect _cropRect = CropMath.Full;
+        /// <summary>横長 3:2 の切り抜き（縦レイアウト用）。</summary>
         public Rect CropRect
         {
             get => _cropRect;
             set
             {
+                value = CropMath.Clamp(value);
                 if (_cropRect == value) return;
-                _cropRect = NormalizeCropRect(value);
+                _cropRect = value;
                 OnPropertyChanged();
+                if (!UseTall) OnActiveCropChanged();
             }
         }
 
-        private void TryLoadPreview(string path)
+        private Rect _cropRectTall = CropMath.Full;
+        /// <summary>縦長 2:3 の切り抜き（横レイアウト用）。</summary>
+        public Rect CropRectTall
         {
-            try
+            get => _cropRectTall;
+            set
             {
-                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) { Preview = null; AspectRatio = null; return; }
-                var bi = new BitmapImage();
-                bi.BeginInit();
-                bi.CacheOption = BitmapCacheOption.OnLoad;
-                bi.DecodePixelWidth = 160;
-                bi.UriSource = new Uri(path, UriKind.Absolute);
-                bi.EndInit();
-                AspectRatio = bi.PixelHeight > 0 ? (double)bi.PixelWidth / bi.PixelHeight : (double?)null;
-                bi.Freeze();
-                Preview = bi;
+                value = CropMath.Clamp(value);
+                if (_cropRectTall == value) return;
+                _cropRectTall = value;
+                OnPropertyChanged();
+                if (UseTall) OnActiveCropChanged();
             }
-            catch { Preview = null; AspectRatio = null; }
         }
+
+        private bool _useTall;
+        /// <summary>true なら横レイアウト（写真が縦長 2:3）。</summary>
+        public bool UseTall
+        {
+            get => _useTall;
+            set
+            {
+                if (_useTall == value) return;
+                _useTall = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ThumbWidth));
+                OnActiveCropChanged();
+            }
+        }
+
+        public double TargetAspect => UseTall ? CropMath.Tall : CropMath.Wide;
+
+        public Rect ActiveCrop
+        {
+            get => UseTall ? CropRectTall : CropRect;
+            set { if (UseTall) CropRectTall = value; else CropRect = value; }
+        }
+
+        /// <summary>一覧のサムネイル（今の向きの切り抜きを反映）。</summary>
+        public ImageSource? Preview => HasImage ? ImageLoader.Load(_imagePath, ActiveCrop, ThumbnailPx) : null;
+
+        /// <summary>サムネイル枠の幅（高さ 50 固定）。</summary>
+        public double ThumbWidth => UseTall ? 34 : 75;
 
         public void ResetCropToDefault()
         {
-            if (AspectRatio is not double ratio || ratio <= 0)
+            if (AspectRatio is double a && a > 0)
             {
-                CropRect = FullRect;
-                return;
+                _cropRect = CropMath.DefaultCrop(a, CropMath.Wide);
+                _cropRectTall = CropMath.DefaultCrop(a, CropMath.Tall);
+            }
+            else
+            {
+                _cropRect = CropMath.Full;
+                _cropRectTall = CropMath.Full;
             }
 
-            if (ratio >= TargetAspectRatio)
-            {
-                double width = TargetAspectRatio / ratio;
-                CropRect = new Rect((1 - width) / 2, 0, width, 1);
-                return;
-            }
-
-            double height = ratio / TargetAspectRatio;
-            CropRect = new Rect(0, (1 - height) / 2, 1, height);
+            OnPropertyChanged(nameof(CropRect));
+            OnPropertyChanged(nameof(CropRectTall));
+            OnActiveCropChanged();
         }
 
-        private static Rect NormalizeCropRect(Rect rect)
+        private void OnActiveCropChanged()
         {
-            double x = double.IsNaN(rect.X) ? 0 : rect.X;
-            double y = double.IsNaN(rect.Y) ? 0 : rect.Y;
-            double w = double.IsNaN(rect.Width) ? 1 : rect.Width;
-            double h = double.IsNaN(rect.Height) ? 1 : rect.Height;
-
-            if (w <= 0) w = 0.01;
-            if (h <= 0) h = 0.01;
-
-            if (x < 0) x = 0;
-            if (y < 0) y = 0;
-            if (x + w > 1) x = 1 - w;
-            if (y + h > 1) y = 1 - h;
-
-            if (x < 0) x = 0;
-            if (y < 0) y = 0;
-
-            return new Rect(x, y, w, h);
+            OnPropertyChanged(nameof(ActiveCrop));
+            OnPropertyChanged(nameof(Preview));
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

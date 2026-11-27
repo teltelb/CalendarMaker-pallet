@@ -1,0 +1,129 @@
+<UserControl x:Class="CalendarMaker.Views.MonthPageLandscapeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:CalendarMaker.Views"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+    <!--
+        A4 横（デザインサイズ 1122.5×793.7 DIP）。写真左（2:3）・カレンダー右。
+        A5 横はこれを縮小して出力する。
+        位置は見本（仕様書/カレンダー横_カレンダー.jpg）の実測値（mm）を DIP に換算したもの。
+          写真      x 5.3  y 27.5  w 117.6  h 176.4 mm
+          カレンダー x 125.5 y 27.5  w 167.1  h 176.4 mm（見出し 27.7mm、曜日行 7.7mm、日付 6 行）
+    -->
+    <Canvas Background="White">
+
+        <!-- 写真 -->
+        <Border Canvas.Left="20" Canvas.Top="104" Width="444.5" Height="666.7" ClipToBounds="True">
+            <Grid>
+                <Border Style="{StaticResource PreviewPlaceholderStyle}">
+                    <TextBlock Text="画像未設定&#x0a;（「月別画像」タブで設定）" FontSize="18" Foreground="#9AA0A6"
+                               TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <Image Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality">
+                    <Image.Source>
+                        <MultiBinding Converter="{StaticResource CroppedImageConverter}" ConverterParameter="445">
+                            <Binding Path="ImagePath"/>
+                            <Binding Path="ImageCropRect"/>
+                            <Binding Path="(views:ImageRender.PixelsPerDip)" RelativeSource="{RelativeSource Self}"/>
+                        </MultiBinding>
+                    </Image.Source>
+                </Image>
+            </Grid>
+        </Border>
+
+        <!-- カレンダー -->
+        <Grid Canvas.Left="474" Canvas.Top="104" Width="631.6" Height="666.7">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="104.6"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 見出し：月番号＋月名＋年 -->
+            <Grid Grid.Row="0" Margin="20,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="{Binding Month}"
+                           FontFamily="Impact"
+                           FontSize="104"
+                           LineStackingStrategy="BlockLineHeight"
+                           LineHeight="104"
+                           VerticalAlignment="Bottom"
+                           Margin="0,0,18,-6"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,-2">
+                    <TextBlock Text="{Binding MonthName}" FontFamily="Segoe UI, Yu Gothic UI" FontSize="50" Margin="0,0,0,-4"/>
+                    <TextBlock Text="{Binding YearText}" FontFamily="Yu Gothic UI, Meiryo" FontSize="18" FontWeight="SemiBold" Foreground="#333"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- 表 -->
+            <Border Grid.Row="1" BorderBrush="#7A7A7A" BorderThickness="1.2">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="29"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <ItemsControl Grid.Row="0" ItemsSource="{Binding Weekdays}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="7" Rows="1"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="#9A9A9A" BorderThickness="0.5,0.5,0.5,1">
+                                    <TextBlock Text="{Binding Label}"
+                                               Foreground="{Binding Foreground}"
+                                               FontFamily="Yu Gothic UI, Meiryo"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Cells}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="7" Rows="6"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="#9A9A9A" BorderThickness="0.5" Padding="9,6,4,2">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Day}"
+                                                   Foreground="{Binding NumberBrush}"
+                                                   FontFamily="Impact"
+                                                   FontSize="27"/>
+                                        <ItemsControl ItemsSource="{Binding AnniversaryDisplayLines}" ClipToBounds="True">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}"
+                                                               FontFamily="Yu Gothic UI, Meiryo"
+                                                               FontSize="9.5"
+                                                               Foreground="#C00"
+                                                               TextWrapping="NoWrap"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               LineStackingStrategy="BlockLineHeight"
+                                                               LineHeight="11.5"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
+        </Grid>
+    </Canvas>
+</UserControl>

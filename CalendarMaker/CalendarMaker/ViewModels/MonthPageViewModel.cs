@@ -1,24 +1,34 @@
-using System.Collections.ObjectModel;
+using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Media;
 using CalendarMaker.Models;
 
 namespace CalendarMaker.ViewModels
 {
-    /// <summary>
-    /// 1ページ分の表示データコンテナー。
-    /// レイアウト側で表示したい情報はここへプロパティを追加すると扱いやすい。
-    /// </summary>
-    public class MonthPageViewModel
+    /// <summary>月ページ1枚分の表示データ。</summary>
+    public class MonthPageViewModel : PageViewModelBase
     {
-        public int Year { get; set; }
-        public int Month { get; set; }
-        public string MonthEnglish { get; set; } = string.Empty;
-        public string HeaderEraText { get; set; } = string.Empty;
-        public string? ImagePath { get; set; }
-        public Rect ImageCropRect { get; set; } = new(0, 0, 1, 1);
-        public ObservableCollection<DayCell> Cells { get; set; } = new();
-        public string[] WeekdayLabels { get; set; } = new string[7];
-        public StartWeekday StartWeekday { get; set; }
-        public double? ImageAspectRatio { get; set; }
+        public int Year { get; init; }
+        public int Month { get; init; }
+
+        /// <summary>「January」または「睦月」。</summary>
+        public string MonthName { get; init; } = string.Empty;
+
+        /// <summary>「2026年（令和8年）」または「2026」。</summary>
+        public string YearText { get; init; } = string.Empty;
+
+        public string ImagePath { get; init; } = string.Empty;
+
+        /// <summary>写真枠の縦横比に合わせ済みの切り抜き。</summary>
+        public Rect ImageCropRect { get; init; } = new(0, 0, 1, 1);
+
+        public IReadOnlyList<DayCell> Cells { get; init; } = new List<DayCell>();
+
+        public IReadOnlyList<WeekdayHeader> Weekdays { get; init; } = new List<WeekdayHeader>();
+
+        public override string DisplayName => $"{Year}年 {Month}月";
     }
+
+    /// <summary>曜日行の1マス。</summary>
+    public sealed record WeekdayHeader(string Label, Brush Foreground);
 }

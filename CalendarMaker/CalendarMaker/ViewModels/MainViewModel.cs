@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using CalendarMaker.Models;
@@ -14,20 +14,226 @@ using CalendarMaker.Services;
 namespace CalendarMaker.ViewModels
 {
     /// <summary>
-    /// ���C����ʂ̏�Ԃƃ��W�b�N��Ǘ����� ViewModel�B
-    /// UI�ň����قڑS�Ẵf�[�^��������o�R���邽�߁A�g�����͂��̃N���X��N�_�ɂ���Ɩ����܂���B
+    /// メイン画面の状態とロジック。
+    /// 設定を変えるプロパティはすべて、変更後に <see cref="BuildAllPages"/> でページを作り直す。
     /// </summary>
     public class MainViewModel : INotifyPropertyChanged
     {
-        public ObservableCollection<MonthPageViewModel> Pages { get; } = new();
+        private readonly NationalHolidayService _holidayService = new();
+        private readonly HolidayCacheService _holidayCache = new();
+
+        /// <summary>取得済みの祝日すべて（キャッシュまたはネット）。表示範囲で絞って Settings.Holidays に入れる。</summary>
+        private List<NationalHoliday> _allHolidays = new();
+
+        // まとめて書き換える間、行の変更通知による同期・再構築を止める
+        private bool _suspendSync;
+
+        public MainViewModel()
+        {
+            ImageRows.CollectionChanged += ImageRows_CollectionChanged;
+            for (int i = 0; i < CalendarSettings.MonthCount; i++) ImageRows.Add(new MonthImageRow());
+
+            LoadHolidayCache();
+            ApplyProject(CreateDefaultProject());
+        }
+
+        public CalendarSettings Settings { get; } = new();
+
+        public ObservableCollection<PageViewModelBase> Pages { get; } = new();
         public ObservableCollection<MonthImageRow> ImageRows { get; } = new();
 
-        private readonly NationalHolidayService _holidayService = new();
+        // ------------------------------------------------------------------
+        // 選択肢
+        // ------------------------------------------------------------------
 
-        // UI�X�V���[�v�����邽�߂̃t���O�B�摜���X�g��܂Ƃ߂ď���������O��ON�B
-        private bool _suspendImageRowSync;
+        public IReadOnlyList<NamedOption<PaperPreset>> PaperOptions { get; } =
+            PageSpecInfo.All.Select(p => new NamedOption<PaperPreset>(p.Preset, p.Label)).ToList();
 
-        private int _selectedPageIndex;
+        public IReadOnlyList<int> YearOptions { get; } = Enumerable.Range(DateTime.Now.Year - 2, 9).ToList();
+
+        public IReadOnlyList<NamedOption<int>> MonthOptions { get; } =
+            Enumerable.Range(1, 12).Select(m => new NamedOption<int>(m, $"{m}月")).ToList();
+
+        public IReadOnlyList<NamedOption<StartWeekday>> StartWeekdayOptions { get; } = new[]
+        {
+            new NamedOption<StartWeekday>(StartWeekday.Sunday, "日曜日"),
+            new NamedOption<StartWeekday>(StartWeekday.Monday, "月曜日"),
+            new NamedOption<StartWeekday>(StartWeekday.Tuesday, "火曜日"),
+            new NamedOption<StartWeekday>(StartWeekday.Wednesday, "水曜日"),
+            new NamedOption<StartWeekday>(StartWeekday.Thursday, "木曜日"),
+            new NamedOption<StartWeekday>(StartWeekday.Friday, "金曜日"),
+            new NamedOption<StartWeekday>(StartWeekday.Saturday, "土曜日"),
+        };
+
+        public IReadOnlyList<NamedOption<MonthNameStyle>> MonthNameStyleOptions { get; } = new[]
+        {
+            new NamedOption<MonthNameStyle>(MonthNameStyle.English, "英語（January）"),
+            new NamedOption<MonthNameStyle>(MonthNameStyle.JapaneseTraditional, "日本語・和風月名（睦月）"),
+        };
+
+        public IReadOnlyList<NamedOption<WeekdayStyle>> WeekdayStyleOptions { get; } = new[]
+        {
+            new NamedOption<WeekdayStyle>(WeekdayStyle.Japanese, "日本語（日 月 火…）"),
+            new NamedOption<WeekdayStyle>(WeekdayStyle.English, "英語（SUN MON TUE…）"),
+        };
+
+        public IReadOnlyList<NamedOption<CoverLayoutType>> CoverLayoutOptions { get; } = new[]
+        {
+            new NamedOption<CoverLayoutType>(CoverLayoutType.Auto, "自動（横用紙 6×2 / 縦用紙 3×4）"),
+            new NamedOption<CoverLayoutType>(CoverLayoutType.Grid6x2, "6 列 × 2 段"),
+            new NamedOption<CoverLayoutType>(CoverLayoutType.Grid4x3, "4 列 × 3 段"),
+            new NamedOption<CoverLayoutType>(CoverLayoutType.Grid3x4, "3 列 × 4 段"),
+        };
+
+        public IReadOnlyList<NamedOption<string>> ColorOptions { get; } = new[]
+        {
+            new NamedOption<string>("#E8779F", "ピンク"),
+            new NamedOption<string>("#222222", "黒"),
+            new NamedOption<string>("#555555", "グレー"),
+            new NamedOption<string>("#C62828", "赤"),
+            new NamedOption<string>("#EF6C00", "オレンジ"),
+            new NamedOption<string>("#2E7D32", "緑"),
+            new NamedOption<string>("#1565C0", "青"),
+            new NamedOption<string>("#6A1B9A", "紫"),
+            new NamedOption<string>("#8D6E63", "ブラウン"),
+        };
+
+        // ------------------------------------------------------------------
+        // 基本設定
+        // ------------------------------------------------------------------
+
+        public PaperPreset Paper
+        {
+            get => Settings.Paper;
+            set
+            {
+                if (Settings.Paper == value) return;
+                Settings.Paper = value;
+                foreach (var row in ImageRows) row.UseTall = IsLandscape;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsLandscape));
+                OnPropertyChanged(nameof(CropAspectText));
+                Rebuild();
+            }
+        }
+
+        public bool IsLandscape => Settings.PageSpec.IsLandscape;
+
+        public string CropAspectText => IsLandscape ? "縦長 2:3" : "横長 3:2";
+
+        public int StartYear
+        {
+            get => Settings.StartMonth.Year;
+            set => SetStartMonth(value, Settings.StartMonth.Month);
+        }
+
+        public int StartMonthNumber
+        {
+            get => Settings.StartMonth.Month;
+            set => SetStartMonth(Settings.StartMonth.Year, value);
+        }
+
+        private void SetStartMonth(int year, int month)
+        {
+            if (month is < 1 or > 12) return;
+            var d = new DateOnly(year, month, 1);
+            if (Settings.StartMonth == d) return;
+            Settings.StartMonth = d;
+            UpdateImageRowDates();
+            OnPropertyChanged(nameof(StartYear));
+            OnPropertyChanged(nameof(StartMonthNumber));
+            OnPropertyChanged(nameof(PeriodText));
+            OnPropertyChanged(nameof(CoverTitlePlaceholder));
+            Rebuild();
+        }
+
+        public string PeriodText
+        {
+            get
+            {
+                var end = Settings.StartMonth.AddMonths(CalendarSettings.MonthCount - 1);
+                return $"{Settings.StartMonth.Year}年{Settings.StartMonth.Month}月 〜 {end.Year}年{end.Month}月";
+            }
+        }
+
+        public StartWeekday StartWeekday
+        {
+            get => Settings.StartWeekday;
+            set { if (Settings.StartWeekday == value) return; Settings.StartWeekday = value; OnPropertyChanged(); Rebuild(); }
+        }
+
+        public MonthNameStyle MonthNameStyle
+        {
+            get => Settings.MonthNameStyle;
+            set { if (Settings.MonthNameStyle == value) return; Settings.MonthNameStyle = value; OnPropertyChanged(); Rebuild(); }
+        }
+
+        public WeekdayStyle WeekdayStyle
+        {
+            get => Settings.WeekdayStyle;
+            set { if (Settings.WeekdayStyle == value) return; Settings.WeekdayStyle = value; OnPropertyChanged(); Rebuild(); }
+        }
+
+        public bool ShowEra
+        {
+            get => Settings.ShowEra;
+            set { if (Settings.ShowEra == value) return; Settings.ShowEra = value; OnPropertyChanged(); Rebuild(); }
+        }
+
+        // ------------------------------------------------------------------
+        // 表紙
+        // ------------------------------------------------------------------
+
+        public bool CoverEnabled
+        {
+            get => Settings.CoverEnabled;
+            set
+            {
+                if (Settings.CoverEnabled == value) return;
+                Settings.CoverEnabled = value;
+                OnPropertyChanged();
+                Rebuild(selectCover: value);
+            }
+        }
+
+        public string CoverTitle
+        {
+            get => Settings.CoverTitle;
+            set { value ??= string.Empty; if (Settings.CoverTitle == value) return; Settings.CoverTitle = value; OnPropertyChanged(); Rebuild(selectCover: true); }
+        }
+
+        public string CoverTitlePlaceholder => $"{Settings.StartMonth.Year} Calendar";
+
+        public string CoverSubtitle
+        {
+            get => Settings.CoverSubtitle;
+            set { value ??= string.Empty; if (Settings.CoverSubtitle == value) return; Settings.CoverSubtitle = value; OnPropertyChanged(); Rebuild(selectCover: true); }
+        }
+
+        public string CoverTextColor
+        {
+            get => Settings.CoverTextColor;
+            set
+            {
+                value = (value ?? string.Empty).Trim();
+                if (Settings.CoverTextColor == value) return;
+                Settings.CoverTextColor = value;
+                OnPropertyChanged();
+                Rebuild(selectCover: true);
+            }
+        }
+
+        public CoverLayoutType CoverLayout
+        {
+            get => Settings.CoverLayout;
+            set { if (Settings.CoverLayout == value) return; Settings.CoverLayout = value; OnPropertyChanged(); Rebuild(selectCover: true); }
+        }
+
+        // ------------------------------------------------------------------
+        // ページ
+        // ------------------------------------------------------------------
+
+        private int _selectedPageIndex = -1;
         public int SelectedPageIndex
         {
             get => _selectedPageIndex;
@@ -36,516 +242,519 @@ namespace CalendarMaker.ViewModels
                 if (_selectedPageIndex != value)
                 {
                     _selectedPageIndex = value;
-                    OnPropertyChanged(nameof(SelectedPageIndex));
+                    OnPropertyChanged();
                 }
-                UpdateCurrentPage();
+                CurrentPage = value >= 0 && value < Pages.Count ? Pages[value] : null;
             }
         }
 
-        private MonthPageViewModel? _currentPage;
-        public MonthPageViewModel? CurrentPage
+        private PageViewModelBase? _currentPage;
+        public PageViewModelBase? CurrentPage
         {
             get => _currentPage;
             private set
             {
-                if (!Equals(_currentPage, value))
-                {
-                    _currentPage = value;
-                    OnPropertyChanged(nameof(CurrentPage));
-                }
+                if (ReferenceEquals(_currentPage, value)) return;
+                _currentPage = value;
+                OnPropertyChanged();
             }
         }
 
-        public CalendarSettings Settings { get; } = new();
-
-        public IReadOnlyList<StartWeekday> StartWeekdayOptions { get; } = Enum.GetValues<StartWeekday>();
-
-        public DateTime? StartMonthDateTime
+        public string OutputSummary
         {
-            get => new DateTime(Settings.StartMonth.Year, Settings.StartMonth.Month, 1);
-            set
+            get
             {
-                if (value is DateTime dt)
-                {
-                    Settings.StartMonth = new DateOnly(dt.Year, dt.Month, 1);
-                    OnPropertyChanged(nameof(StartMonthDateTime));
-                    UpdateImageRowDates();
-                }
+                int n = Pages.Count;
+                string what = Settings.CoverEnabled ? "表紙＋12か月" : "12か月（表紙なし）";
+                return $"{what}　全 {n} ページ／{Settings.PageSpec.Label}";
             }
         }
 
-        public MainViewModel()
+        private void Rebuild(bool selectCover = false)
         {
-            ImageRows.CollectionChanged += ImageRows_CollectionChanged;
-
-            var previous = _suspendImageRowSync;
-            _suspendImageRowSync = true;
-            try
-            {
-                EnsureImageRows();
-            }
-            finally
-            {
-                _suspendImageRowSync = previous;
-            }
-
-            SyncImageRowsToSettings();
-            BuildAllPages();
+            if (_suspendSync) return;
+            BuildAllPages(selectCover);
         }
 
-        /// <summary>
-        /// �ݒ�l���猎�y�[�W��Đ������܂��B
-        /// ���C�A�E�g��w�b�_�[������J�X�^�}�C�Y�������Ƃ��́A���̃��\�b�h�𒆐S�Ɏ�����Ă��������B
-        /// </summary>
-        public void BuildAllPages()
+        /// <summary>設定からページを全部作り直す。見ていたページはなるべく保つ。</summary>
+        public void BuildAllPages(bool selectCover = false)
         {
             SyncImageRowsToSettings();
+            ApplyHolidayRange();
 
-            DateOnly? previouslySelected = CurrentPage is null
-                ? null
-                : new DateOnly(CurrentPage.Year, CurrentPage.Month, 1);
-
-            var combinedEvents = Settings.Anniversaries.Concat(Settings.Holidays);
-
-            var anniversaries = combinedEvents
-                .GroupBy(a => a.Date)
-                .ToDictionary(
-                    g => g.Key,
-                    g => g.Select(x => x.Label).Where(l => !string.IsNullOrWhiteSpace(l)).ToList());
-
-            var holidayDates = Settings.Holidays.Select(h => h.Date).ToHashSet();
+            var previous = CurrentPage;
+            var pages = PageBuilder.BuildPages(Settings);
 
             Pages.Clear();
-            var first = Settings.StartMonth;
+            foreach (var p in pages) Pages.Add(p);
 
-            for (int i = 0; i < 12; i++)
+            int target = 0;
+            if (selectCover && Settings.CoverEnabled)
             {
-                var month = first.AddMonths(i);
-                var cells = CalendarMaker.Services.CalendarBuilder.BuildMonthGrid(
-                    month.Year,
-                    month.Month,
-                    (DayOfWeek)Settings.StartWeekday,
-                    anniversaries);
-
-                foreach (var cell in cells)
-                {
-                    cell.IsHoliday = holidayDates.Contains(cell.Date);
-                }
-
-                var vm = new MonthPageViewModel
-                {
-                    Year = month.Year,
-                    Month = month.Month,
-                    MonthEnglish = month.ToDateTime(TimeOnly.MinValue).ToString("MMMM", CultureInfo.InvariantCulture),
-                    HeaderEraText = CalendarMaker.Services.CalendarBuilder.FormatEraText(month),
-                    Cells = new ObservableCollection<DayCell>(cells),
-                    ImagePath = (i < Settings.MonthImagePaths.Count) ? Settings.MonthImagePaths[i] : string.Empty,
-                    ImageCropRect = (i < Settings.MonthImageCropRects.Count) ? Settings.MonthImageCropRects[i] : new System.Windows.Rect(0, 0, 1, 1),
-                    WeekdayLabels = CalendarMaker.Services.CalendarBuilder.BuildWeekdayLabels(Settings.StartWeekday),
-                    StartWeekday = Settings.StartWeekday
-                };
-
-                Pages.Add(vm);
+                target = 0;
+            }
+            else if (previous is MonthPageViewModel pm)
+            {
+                int idx = Pages.ToList().FindIndex(p => p is MonthPageViewModel m && m.Year == pm.Year && m.Month == pm.Month);
+                if (idx >= 0) target = idx;
+                else target = Settings.CoverEnabled ? 1 : 0;
             }
 
-            if (Pages.Count > 0)
-            {
-                int targetIndex = 0;
-                if (previouslySelected.HasValue)
-                {
-                    for (int i = 0; i < Pages.Count; i++)
-                    {
-                        if (Pages[i].Year == previouslySelected.Value.Year && Pages[i].Month == previouslySelected.Value.Month)
-                        {
-                            targetIndex = i;
-                            break;
-                        }
-                    }
-                }
-
-                SelectedPageIndex = targetIndex;
-                UpdateCurrentPage();
-            }
-            else
-            {
-                SelectedPageIndex = -1;
-                CurrentPage = null;
-            }
-
-            RefreshImageRowsFromSettings();
+            _selectedPageIndex = -1;
+            SelectedPageIndex = Pages.Count == 0 ? -1 : Math.Min(target, Pages.Count - 1);
+            OnPropertyChanged(nameof(OutputSummary));
         }
 
-        public void Print()
+        /// <summary>月 index（開始月から 0〜11）のページを表示する。</summary>
+        public void ShowMonthPage(int monthIndex)
         {
-            if (Pages.Count == 0) return;
-            CalendarMaker.Services.Printer.Print(Pages.ToList());
+            int idx = monthIndex + (Settings.CoverEnabled ? 1 : 0);
+            if (idx >= 0 && idx < Pages.Count) SelectedPageIndex = idx;
         }
 
-        public void MoveImageUp(MonthImageRow row)
-        {
-            if (row is null) return;
-            int index = ImageRows.IndexOf(row);
-            if (index <= 0) return;
-
-            var previous = _suspendImageRowSync;
-            _suspendImageRowSync = true;
-            try
-            {
-                ImageRows.Move(index, index - 1);
-            }
-            finally
-            {
-                _suspendImageRowSync = previous;
-            }
-
-            SyncImageRowsToSettings();
-            BuildAllPages();
-        }
+        // ------------------------------------------------------------------
+        // 月別画像
+        // ------------------------------------------------------------------
 
         public void SetMonthImagesFromIndex(int startIndex, IEnumerable<string> imagePaths)
         {
-            if (imagePaths is null) return;
-            if (ImageRows.Count == 0) return;
-            if (startIndex < 0) startIndex = 0;
-            if (startIndex >= ImageRows.Count) return;
-
             var paths = imagePaths
                 .Where(p => !string.IsNullOrWhiteSpace(p))
                 .Select(p => p.Trim())
                 .Where(File.Exists)
-                .Where(IsImageFilePath)
+                .Where(ImageLoader.IsSupportedExtension)
                 .ToList();
-
             if (paths.Count == 0) return;
 
-            var previous = _suspendImageRowSync;
-            _suspendImageRowSync = true;
-            try
+            startIndex = Math.Clamp(startIndex, 0, ImageRows.Count - 1);
+            Batch(() =>
             {
                 int index = startIndex;
                 foreach (var path in paths)
                 {
                     if (index >= ImageRows.Count) break;
-                    ImageRows[index].ImagePath = path;
-                    index++;
+                    ImageRows[index++].ImagePath = path;
                 }
-            }
-            finally
-            {
-                _suspendImageRowSync = previous;
-            }
-
-            SyncImageRowsToSettings();
-            BuildAllPages();
+            });
+            ShowMonthPage(startIndex);
         }
 
+        /// <summary>行間の移動。移動先に画像があれば入れ替え。copy なら複製。</summary>
         public void MoveMonthImage(int fromIndex, int toIndex, bool copy)
         {
-            if (ImageRows.Count == 0) return;
             if (fromIndex < 0 || fromIndex >= ImageRows.Count) return;
             if (toIndex < 0 || toIndex >= ImageRows.Count) return;
             if (fromIndex == toIndex) return;
 
             var from = ImageRows[fromIndex];
-            if (string.IsNullOrWhiteSpace(from.ImagePath)) return;
+            if (!from.HasImage) return;
+            var to = ImageRows[toIndex];
 
-            var previous = _suspendImageRowSync;
-            _suspendImageRowSync = true;
-            try
+            Batch(() =>
             {
-                var to = ImageRows[toIndex];
-                if (copy)
-                {
-                    to.ImagePath = from.ImagePath;
-                    to.CropRect = from.CropRect;
-                }
-                else
-                {
-                    // Move: swap if destination already has an image, otherwise move into empty slot.
-                    string toPath = to.ImagePath;
-                    var toCrop = to.CropRect;
+                var (fp, fc, ft) = (from.ImagePath, from.CropRect, from.CropRectTall);
+                var (tp, tc, tt) = (to.ImagePath, to.CropRect, to.CropRectTall);
 
-                    to.ImagePath = from.ImagePath;
-                    to.CropRect = from.CropRect;
-
-                    from.ImagePath = toPath;
-                    from.CropRect = toCrop;
+                to.ImagePath = fp; to.CropRect = fc; to.CropRectTall = ft;
+                if (!copy)
+                {
+                    from.ImagePath = tp; from.CropRect = tc; from.CropRectTall = tt;
                 }
-            }
-            finally
+            });
+        }
+
+        public void MoveImageUp(MonthImageRow row) => MoveMonthImageRow(row, -1);
+        public void MoveImageDown(MonthImageRow row) => MoveMonthImageRow(row, +1);
+
+        private void MoveMonthImageRow(MonthImageRow row, int delta)
+        {
+            int index = ImageRows.IndexOf(row);
+            int target = index + delta;
+            if (index < 0 || target < 0 || target >= ImageRows.Count) return;
+            // 行（月）そのものは動かさず、画像だけを入れ替える
+            var other = ImageRows[target];
+            Batch(() =>
             {
-                _suspendImageRowSync = previous;
-            }
-
-            SyncImageRowsToSettings();
-            BuildAllPages();
+                var (p, c, t) = (row.ImagePath, row.CropRect, row.CropRectTall);
+                var (op, oc, ot) = (other.ImagePath, other.CropRect, other.CropRectTall);
+                row.ImagePath = op; row.CropRect = oc; row.CropRectTall = ot;
+                other.ImagePath = p; other.CropRect = c; other.CropRectTall = t;
+            });
         }
 
         public void ClearMonthImage(int index)
         {
-            if (ImageRows.Count == 0) return;
             if (index < 0 || index >= ImageRows.Count) return;
-
-            var previous = _suspendImageRowSync;
-            _suspendImageRowSync = true;
-            try
-            {
-                ImageRows[index].ImagePath = string.Empty;
-                ImageRows[index].CropRect = new System.Windows.Rect(0, 0, 1, 1);
-            }
-            finally
-            {
-                _suspendImageRowSync = previous;
-            }
-
-            SyncImageRowsToSettings();
-            BuildAllPages();
+            ImageRows[index].ImagePath = string.Empty;
         }
 
-        private static bool IsImageFilePath(string path)
+        public void ClearAllImages()
         {
-            var ext = Path.GetExtension(path);
-            if (string.IsNullOrWhiteSpace(ext)) return false;
-
-            return ext.Equals(".png", StringComparison.OrdinalIgnoreCase)
-                || ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
-                || ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
-                || ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase)
-                || ext.Equals(".tif", StringComparison.OrdinalIgnoreCase)
-                || ext.Equals(".tiff", StringComparison.OrdinalIgnoreCase);
-        }
-
-        public async Task<bool> RefreshHolidaysAsync(bool suppressErrors = true, CancellationToken cancellationToken = default)
-        {
-            var startMonth = Settings.StartMonth;
-            var endMonth = startMonth.AddMonths(11);
-
-            try
+            Batch(() =>
             {
-                var result = await _holidayService.FetchHolidaysAsync(
-                    startMonth.Year,
-                    endMonth.Year,
-                    Settings.HolidaysSourceLastModified,
-                    cancellationToken);
-
-                Settings.HolidaysLastFetched = DateTimeOffset.Now;
-
-                if (result.NotModified)
-                {
-                    if (Settings.HolidaysRangeStart == startMonth && Settings.HolidaysRangeEnd == endMonth)
-                    {
-                        BuildAllPages();
-                        return true;
-                    }
-
-                    result = await _holidayService.FetchHolidaysAsync(
-                        startMonth.Year,
-                        endMonth.Year,
-                        null,
-                        cancellationToken);
-                }
-
-                Settings.Holidays.Clear();
-
-                foreach (var holiday in result.Holidays)
-                {
-                    if (holiday.Date < startMonth || holiday.Date > endMonth) continue;
-
-                    if (!Settings.Anniversaries.Any(a => a.Date == holiday.Date && string.Equals(a.Label, holiday.Name, StringComparison.Ordinal)))
-                    {
-                        var label = holiday.Name;
-                        if (label.Contains("振替休日", StringComparison.Ordinal))
-                        {
-                            label = "振替休日";
-                        }
-
-                        Settings.Holidays.Add(new Anniversary
-                        {
-                            Date = holiday.Date,
-                            Label = label,
-                            IsManagedHoliday = true
-                        });
-                    }
-                }
-
-                Settings.HolidaysSourceLastModified = result.LastModified;
-                Settings.HolidaysRangeStart = startMonth;
-                Settings.HolidaysRangeEnd = endMonth;
-                BuildAllPages();
-                return true;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch when (suppressErrors)
-            {
-                return false;
-                // �l�b�g���[�N�G���[�Ȃǂَ͖E���A�����f�[�^�ő��s
-            }
-        }
-
-        public void MoveImageDown(MonthImageRow row)
-        {
-            if (row is null) return;
-            int index = ImageRows.IndexOf(row);
-            if (index < 0 || index >= ImageRows.Count - 1) return;
-
-            var previous = _suspendImageRowSync;
-            _suspendImageRowSync = true;
-            try
-            {
-                ImageRows.Move(index, index + 1);
-            }
-            finally
-            {
-                _suspendImageRowSync = previous;
-            }
-
-            SyncImageRowsToSettings();
-            BuildAllPages();
-        }
-
-        public void AddAnniversary(DateTime date, string label)
-        {
-            if (string.IsNullOrWhiteSpace(label)) return;
-
-            Settings.Anniversaries.Add(new Anniversary
-            {
-                Date = DateOnly.FromDateTime(date),
-                Label = label.Trim()
+                foreach (var row in ImageRows) row.ImagePath = string.Empty;
             });
-
-            BuildAllPages();
         }
 
-        /// <summary>
-        /// �摜�ݒ�^�u�Ŏg�p����s�f�[�^��12���������낦�܂��B
-        /// 13�����ȏ�̃��C�A�E�g��ڎw���ꍇ�̓��[�v�̏���𒲐����Ă��������B
-        /// </summary>
-        private void EnsureImageRows()
-        {
-            var rowsSnapshot = ImageRows.ToList();
-            foreach (var row in rowsSnapshot)
-            {
-                row.PropertyChanged -= MonthImageRow_PropertyChanged;
-            }
-
-            ImageRows.Clear();
-
-            for (int i = 0; i < 12; i++)
-            {
-                var date = Settings.StartMonth.AddMonths(i);
-                var path = (i < Settings.MonthImagePaths.Count) ? Settings.MonthImagePaths[i] : string.Empty;
-                var row = new MonthImageRow { MonthDate = date, ImagePath = path };
-
-                if (i < Settings.MonthImageCropRects.Count)
-                {
-                    var stored = Settings.MonthImageCropRects[i];
-                    var full = new System.Windows.Rect(0, 0, 1, 1);
-                    if (stored != full) row.CropRect = stored;
-                }
-
-                ImageRows.Add(row);
-            }
-        }
-
-        // �\���J�n����ς����Ƃ��Ɋe�s�̔N����X�V�B
         private void UpdateImageRowDates()
         {
-            for (int i = 0; i < 12 && i < ImageRows.Count; i++)
+            for (int i = 0; i < ImageRows.Count; i++)
             {
                 ImageRows[i].MonthDate = Settings.StartMonth.AddMonths(i);
             }
         }
 
-        private void UpdateCurrentPage()
-        {
-            if (SelectedPageIndex >= 0 && SelectedPageIndex < Pages.Count)
-            {
-                CurrentPage = Pages[SelectedPageIndex];
-            }
-            else
-            {
-                CurrentPage = null;
-            }
-        }
-
-        // ImageRows -> Settings �֔��f�B�ۑ��n�����͂��̌��ʂ�g���܂��B
         private void SyncImageRowsToSettings()
         {
-            for (int i = 0; i < Settings.MonthImagePaths.Count; i++)
+            for (int i = 0; i < CalendarSettings.MonthCount; i++)
             {
-                string path = i < ImageRows.Count ? ImageRows[i].ImagePath : string.Empty;
-                Settings.SetMonthImagePath(i, path);
-
-                var crop = i < ImageRows.Count ? ImageRows[i].CropRect : new System.Windows.Rect(0, 0, 1, 1);
-                Settings.SetMonthImageCropRect(i, crop);
+                var row = ImageRows[i];
+                if (Settings.MonthImagePaths[i] != row.ImagePath) Settings.MonthImagePaths[i] = row.ImagePath;
+                if (Settings.MonthImageCropRects[i] != row.CropRect) Settings.MonthImageCropRects[i] = row.CropRect;
+                if (Settings.MonthImageCropRectsTall[i] != row.CropRectTall) Settings.MonthImageCropRectsTall[i] = row.CropRectTall;
             }
         }
 
-        // Settings -> ImageRows �֔��f�B�O������ݒ��ǂݍ��񂾍ۂ̋t�����Ɏg�p�B
-        private void RefreshImageRowsFromSettings()
+        private void Batch(Action action)
         {
-            var previous = _suspendImageRowSync;
-            _suspendImageRowSync = true;
+            bool previous = _suspendSync;
+            _suspendSync = true;
             try
             {
-                for (int i = 0; i < ImageRows.Count && i < Settings.MonthImagePaths.Count; i++)
-                {
-                    ImageRows[i].ImagePath = Settings.MonthImagePaths[i];
-                    if (i < Settings.MonthImageCropRects.Count) ImageRows[i].CropRect = Settings.MonthImageCropRects[i];
-                }
+                action();
             }
             finally
             {
-                _suspendImageRowSync = previous;
+                _suspendSync = previous;
             }
+            if (!_suspendSync) BuildAllPages();
         }
 
-        // �摜�s�̒ǉ��E�폜�Ƀt�b�N���A�o�����̓�����ێ��B
         private void ImageRows_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
             if (e.OldItems != null)
-            {
-                foreach (MonthImageRow row in e.OldItems)
-                {
-                    row.PropertyChanged -= MonthImageRow_PropertyChanged;
-                }
-            }
-
+                foreach (MonthImageRow row in e.OldItems) row.PropertyChanged -= MonthImageRow_PropertyChanged;
             if (e.NewItems != null)
-            {
-                foreach (MonthImageRow row in e.NewItems)
-                {
-                    row.PropertyChanged += MonthImageRow_PropertyChanged;
-                }
-            }
-
-            if (_suspendImageRowSync) return;
-
-            SyncImageRowsToSettings();
+                foreach (MonthImageRow row in e.NewItems) row.PropertyChanged += MonthImageRow_PropertyChanged;
         }
 
-        // �ʍs�̉摜�p�X�ύX����m���čĕ`���g���K�[�B
         private void MonthImageRow_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (_suspendImageRowSync) return;
-            if (sender is not MonthImageRow) return;
-
-            if (string.IsNullOrEmpty(e.PropertyName)
-                || e.PropertyName == nameof(MonthImageRow.ImagePath)
-                || e.PropertyName == nameof(MonthImageRow.CropRect))
+            if (_suspendSync) return;
+            if (e.PropertyName is nameof(MonthImageRow.ImagePath) or nameof(MonthImageRow.CropRect) or nameof(MonthImageRow.CropRectTall))
             {
-                SyncImageRowsToSettings();
                 BuildAllPages();
             }
         }
 
+        // ------------------------------------------------------------------
+        // 記念日
+        // ------------------------------------------------------------------
+
+        private Anniversary? _selectedAnniversary;
+        public Anniversary? SelectedAnniversary
+        {
+            get => _selectedAnniversary;
+            set { _selectedAnniversary = value; OnPropertyChanged(); }
+        }
+
+        public Anniversary? AddAnniversary(DateTime date, string label, bool yearly)
+        {
+            if (string.IsNullOrWhiteSpace(label)) return null;
+            var item = new Anniversary { Date = DateOnly.FromDateTime(date), Label = label.Trim(), IsYearly = yearly };
+            Settings.Anniversaries.Add(item);
+            SortAnniversaries();
+            BuildAllPages();
+            return item;
+        }
+
+        public void UpdateAnniversary(Anniversary target, DateTime date, string label, bool yearly)
+        {
+            if (string.IsNullOrWhiteSpace(label)) return;
+            int index = Settings.Anniversaries.IndexOf(target);
+            if (index < 0) return;
+
+            // DataGrid に変更を伝えるため差し替える
+            var updated = new Anniversary { Date = DateOnly.FromDateTime(date), Label = label.Trim(), IsYearly = yearly };
+            Settings.Anniversaries[index] = updated;
+            SortAnniversaries();
+            SelectedAnniversary = updated;
+            BuildAllPages();
+        }
+
+        public void RemoveAnniversary(Anniversary target)
+        {
+            if (Settings.Anniversaries.Remove(target))
+            {
+                SelectedAnniversary = null;
+                BuildAllPages();
+            }
+        }
+
+        private void SortAnniversaries()
+        {
+            // 毎年のものを先に月日順、その後に日付指定のものを日付順
+            var sorted = Settings.Anniversaries
+                .OrderBy(a => a.IsYearly ? 0 : 1)
+                .ThenBy(a => a.IsYearly ? new DateOnly(2000, a.Date.Month, a.Date.Day) : a.Date)
+                .ThenBy(a => a.Label, StringComparer.CurrentCulture)
+                .ToList();
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                int cur = Settings.Anniversaries.IndexOf(sorted[i]);
+                if (cur != i) Settings.Anniversaries.Move(cur, i);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // 祝日
+        // ------------------------------------------------------------------
+
+        public bool ShowHolidays
+        {
+            get => Settings.ShowHolidays;
+            set { if (Settings.ShowHolidays == value) return; Settings.ShowHolidays = value; OnPropertyChanged(); Rebuild(); }
+        }
+
+        public DateTimeOffset? HolidaysLastFetched => Settings.HolidaysLastFetched;
+        public DateTimeOffset? HolidaysSourceLastModified => Settings.HolidaysSourceLastModified;
+
+        public string HolidayStatusText
+        {
+            get
+            {
+                if (_allHolidays.Count == 0) return "祝日データがありません。「祝日を更新」を押してください（インターネット接続が必要）。";
+                var min = _allHolidays.Min(h => h.Date).Year;
+                var max = _allHolidays.Max(h => h.Date).Year;
+                var end = Settings.EndMonthLastDay;
+                string warn = Settings.StartMonth.Year < min || end.Year > max
+                    ? $"\n※ カレンダーの期間に、データのない年が含まれています（データは {min}〜{max} 年）。"
+                    : string.Empty;
+                return $"{min}〜{max} 年の祝日データを使用中。{warn}";
+            }
+        }
+
+        private void LoadHolidayCache()
+        {
+            var cache = _holidayCache.TryLoad();
+            if (cache is null) return;
+
+            _allHolidays = cache.Holidays.Select(h => new NationalHoliday(h.Date, h.Label)).ToList();
+            Settings.HolidaysLastFetched = cache.LastFetched;
+            Settings.HolidaysSourceLastModified = cache.SourceLastModified;
+        }
+
+        /// <summary>取得済み祝日から、表示範囲（前後の月外の日を含む）の分を Settings.Holidays に入れる。</summary>
+        private void ApplyHolidayRange()
+        {
+            var from = Settings.StartMonth.AddDays(-7);
+            var to = Settings.EndMonthLastDay.AddDays(14);
+
+            var list = _allHolidays
+                .Where(h => h.Date >= from && h.Date <= to)
+                .OrderBy(h => h.Date)
+                .Select(h => new Anniversary
+                {
+                    Date = h.Date,
+                    Label = h.Name.Contains("振替休日", StringComparison.Ordinal) ? "振替休日" : h.Name,
+                    IsManagedHoliday = true
+                })
+                .ToList();
+
+            bool same = list.Count == Settings.Holidays.Count
+                && list.Zip(Settings.Holidays).All(p => p.First.Date == p.Second.Date && p.First.Label == p.Second.Label);
+            if (same) return;
+
+            Settings.Holidays.Clear();
+            foreach (var h in list) Settings.Holidays.Add(h);
+        }
+
+        /// <summary>
+        /// 祝日をネットから取り直す。成功したらキャッシュにも保存する。
+        /// suppressErrors=true（起動時）は失敗しても例外を出さず false を返す。
+        /// </summary>
+        public async Task<bool> RefreshHolidaysAsync(bool suppressErrors = true, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                // データは数 KB なので毎回全件取得する（条件付き取得だと、古い形式のキャッシュが更新されないため）
+                var result = await _holidayService.FetchHolidaysAsync(1900, 2999, null, cancellationToken);
+                if (result.Holidays.Count == 0) throw new InvalidOperationException("祝日データが空でした。");
+
+                _allHolidays = result.Holidays.ToList();
+                Settings.HolidaysSourceLastModified = result.LastModified;
+
+                Settings.HolidaysLastFetched = DateTimeOffset.Now;
+
+                await _holidayCache.TrySaveAsync(new HolidayCacheDto(
+                    Settings.HolidaysSourceLastModified,
+                    Settings.HolidaysLastFetched,
+                    _allHolidays.Count > 0 ? _allHolidays.Min(h => h.Date) : null,
+                    _allHolidays.Count > 0 ? _allHolidays.Max(h => h.Date) : null,
+                    _allHolidays.Select(h => new HolidayItemDto(h.Date, h.Name)).ToList()), cancellationToken);
+
+                OnPropertyChanged(nameof(HolidaysLastFetched));
+                OnPropertyChanged(nameof(HolidaysSourceLastModified));
+                OnPropertyChanged(nameof(HolidayStatusText));
+                BuildAllPages();
+                return true;
+            }
+            catch (OperationCanceledException) when (!suppressErrors)
+            {
+                throw;
+            }
+            catch when (suppressErrors)
+            {
+                // 起動時の取得失敗は無視して、キャッシュ（あれば）で続ける
+                return false;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // プロジェクト（設定）の保存・読み込み
+        // ------------------------------------------------------------------
+
+        private string? _currentFilePath;
+        public string? CurrentFilePath
+        {
+            get => _currentFilePath;
+            private set
+            {
+                _currentFilePath = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(WindowTitle));
+            }
+        }
+
+        public string WindowTitle => CurrentFilePath is null
+            ? "Calendar Maker"
+            : $"Calendar Maker - {Path.GetFileName(CurrentFilePath)}";
+
+        public void NewProject()
+        {
+            ApplyProject(CreateDefaultProject());
+            CurrentFilePath = null;
+        }
+
+        public void SaveProject(string path)
+        {
+            SyncImageRowsToSettings();
+            ProjectStore.Save(path, Settings);
+            CurrentFilePath = path;
+        }
+
+        /// <summary>読み込む。見つからなかった画像ファイルの一覧を返す。</summary>
+        public IReadOnlyList<string> LoadProject(string path, bool rememberPath = true)
+        {
+            var data = ProjectStore.Load(path);
+            var missing = ApplyProject(data);
+            if (rememberPath) CurrentFilePath = path;
+            return missing;
+        }
+
+        public void SaveLastSession()
+        {
+            try
+            {
+                SyncImageRowsToSettings();
+                ProjectStore.Save(ProjectStore.LastSessionPath, Settings);
+            }
+            catch
+            {
+                // 自動保存の失敗で終了を妨げない
+            }
+        }
+
+        public bool TryRestoreLastSession()
+        {
+            try
+            {
+                if (!File.Exists(ProjectStore.LastSessionPath)) return false;
+                LoadProject(ProjectStore.LastSessionPath, rememberPath: false);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static ProjectData CreateDefaultProject()
+        {
+            var d = new CalendarSettings();
+            return new ProjectData
+            {
+                StartYear = d.StartMonth.Year,
+                StartMonth = d.StartMonth.Month,
+                StartWeekday = d.StartWeekday,
+                Paper = d.Paper,
+                MonthNameStyle = d.MonthNameStyle,
+                WeekdayStyle = d.WeekdayStyle,
+                ShowEra = d.ShowEra,
+                ShowHolidays = d.ShowHolidays,
+                CoverEnabled = d.CoverEnabled,
+                CoverTitle = d.CoverTitle,
+                CoverSubtitle = d.CoverSubtitle,
+                CoverTextColor = d.CoverTextColor,
+                CoverLayout = d.CoverLayout
+            };
+        }
+
+        private IReadOnlyList<string> ApplyProject(ProjectData data)
+        {
+            var missing = new List<string>();
+
+            Batch(() =>
+            {
+                int month = Math.Clamp(data.StartMonth, 1, 12);
+                int year = Math.Clamp(data.StartYear, 1900, 2999);
+                Settings.StartMonth = new DateOnly(year, month, 1);
+                Settings.StartWeekday = data.StartWeekday;
+                Settings.Paper = data.Paper;
+                Settings.MonthNameStyle = data.MonthNameStyle;
+                Settings.WeekdayStyle = data.WeekdayStyle;
+                Settings.ShowEra = data.ShowEra;
+                Settings.ShowHolidays = data.ShowHolidays;
+                Settings.CoverEnabled = data.CoverEnabled;
+                Settings.CoverTitle = data.CoverTitle ?? string.Empty;
+                Settings.CoverSubtitle = data.CoverSubtitle ?? string.Empty;
+                Settings.CoverTextColor = string.IsNullOrWhiteSpace(data.CoverTextColor) ? "#222222" : data.CoverTextColor;
+                Settings.CoverLayout = data.CoverLayout;
+
+                Settings.Anniversaries.Clear();
+                foreach (var a in data.Anniversaries ?? new List<AnniversaryData>())
+                {
+                    if (string.IsNullOrWhiteSpace(a.Label)) continue;
+                    Settings.Anniversaries.Add(new Anniversary { Date = a.Date, Label = a.Label.Trim(), IsYearly = a.Yearly });
+                }
+                SortAnniversaries();
+
+                for (int i = 0; i < ImageRows.Count; i++)
+                {
+                    var row = ImageRows[i];
+                    row.UseTall = Settings.PageSpec.IsLandscape;
+                    var img = data.Images is not null && i < data.Images.Count ? data.Images[i] : null;
+                    var path = img?.Path ?? string.Empty;
+
+                    row.ImagePath = path; // 切り抜きは既定に戻る
+                    if (img is null || string.IsNullOrEmpty(path)) continue;
+
+                    if (!File.Exists(path)) missing.Add(path);
+                    if (ProjectStore.ToRect(img.Crop) is { } crop) row.CropRect = crop;
+                    if (ProjectStore.ToRect(img.CropTall) is { } tall) row.CropRectTall = tall;
+                }
+
+                UpdateImageRowDates();
+            });
+
+            SelectedAnniversary = null;
+            OnPropertyChanged(string.Empty); // すべてのプロパティを再読込させる
+            return missing;
+        }
+
+        // ------------------------------------------------------------------
+
         public event PropertyChangedEventHandler? PropertyChanged;
-        private void OnPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        private void OnPropertyChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 }
-
-
-

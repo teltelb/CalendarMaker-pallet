@@ -13,7 +13,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0"
+        <TextBlock x:Name="GuideText" Grid.Row="0"
                    Text="ドラッグで切り抜き位置を調整、ホイールで拡大/縮小（3:2固定）"
                    Foreground="#555"
                    Margin="0,0,0,10"/>

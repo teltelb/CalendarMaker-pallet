@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Media;
+using CalendarMaker.Models;
+using CalendarMaker.ViewModels;
+
+namespace CalendarMaker.Services
+{
+    /// <summary>
+    /// 表紙の配置を計算する。数値は mm（デザインサイズ＝A4縦/A4横上）で持ち、最後に DIP へ換算する。
+    /// 横表紙は見本（仕様書/カレンダー横_表紙.jpg）の実測値に合わせている。
+    /// </summary>
+    public static class CoverLayoutBuilder
+    {
+        /// <summary>表紙に並べる画像1枚分。</summary>
+        public readonly record struct CoverImage(string Path, Rect CropWide, Rect CropTall, double? Aspect, string Label);
+
+        private sealed record Template(
+            double MarkY, double MarkLen, double[] MarkCentersX,
+            Rect CollageBox, double GapX, double GapY,
+            double TitleCenterY, double TitleBoxH, double TitleFontPt,
+            double SubtitleCenterY, double SubtitleBoxH, double SubtitleFontPt);
+
+        // A4 横 297×210mm
+        private static readonly Template Landscape = new(
+            MarkY: 12.5, MarkLen: 5.3, MarkCentersX: new[] { 63.7, 148.5, 233.3 },
+            CollageBox: new Rect(20, 29.9, 257, 119), GapX: 5.3, GapY: 8.2,
+            TitleCenterY: 181, TitleBoxH: 32, TitleFontPt: 72,
+            SubtitleCenterY: 200.6, SubtitleBoxH: 10, SubtitleFontPt: 16);
+
+        // A4 縦 210×297mm
+        private static readonly Template Portrait = new(
+            MarkY: 13, MarkLen: 5.3, MarkCentersX: new[] { 45.0, 105.0, 165.0 },
+            CollageBox: new Rect(15, 30, 180, 192), GapX: 5, GapY: 7,
+            TitleCenterY: 248, TitleBoxH: 32, TitleFontPt: 66,
+            SubtitleCenterY: 268, SubtitleBoxH: 10, SubtitleFontPt: 16);
+
+        public static CoverPageViewModel Build(
+            PageSpecInfo spec,
+            CoverLayoutType layout,
+            string title,
+            string subtitle,
+            Color textColor,
+            IReadOnlyList<CoverImage> images)
+        {
+            var t = spec.IsLandscape ? Landscape : Portrait;
+            var (cols, rows) = ResolveGrid(layout, spec.IsLandscape);
+
+            // 縦長(2:3)と横長(3:2)の両方を試し、タイルが大きくなる方を採用
+            var tall = FitTiles(t, cols, rows, CropMath.Tall);
+            var wide = FitTiles(t, cols, rows, CropMath.Wide);
+            var (tileW, tileH, aspect) = tall.W * tall.H >= wide.W * wide.H ? tall : wide;
+
+            double blockW = cols * tileW + (cols - 1) * t.GapX;
+            double blockH = rows * tileH + (rows - 1) * t.GapY;
+            double x0 = t.CollageBox.X + (t.CollageBox.Width - blockW) / 2;
+            double y0 = t.CollageBox.Y + (t.CollageBox.Height - blockH) / 2;
+
+            var tiles = new List<CoverTileViewModel>();
+            for (int i = 0; i < cols * rows && i < images.Count; i++)
+            {
+                int c = i % cols;
+                int r = i / cols;
+                var img = images[i];
+                tiles.Add(new CoverTileViewModel
+                {
+                    ImagePath = img.Path,
+                    // タイルの向きに近い方の切り抜き（月別画像で調整したもの）を元にする
+                    ImageCropRect = CropMath.FitToAspect(aspect < 1 ? img.CropTall : img.CropWide, img.Aspect, aspect),
+                    Label = img.Label,
+                    X = Dip(x0 + c * (tileW + t.GapX)),
+                    Y = Dip(y0 + r * (tileH + t.GapY)),
+                    W = Dip(tileW),
+                    H = Dip(tileH)
+                });
+            }
+
+            var lines = new List<CoverDecorLineViewModel>();
+            foreach (var cx in t.MarkCentersX)
+            {
+                lines.Add(new CoverDecorLineViewModel
+                {
+                    X1 = Dip(cx - t.MarkLen / 2),
+                    X2 = Dip(cx + t.MarkLen / 2),
+                    Y = Dip(t.MarkY),
+                    StrokeThickness = 1
+                });
+            }
+
+            var textBrush = new SolidColorBrush(textColor);
+            textBrush.Freeze();
+            var markBrush = new SolidColorBrush(Color.FromRgb(0x77, 0x77, 0x77));
+            markBrush.Freeze();
+
+            return new CoverPageViewModel
+            {
+                Spec = spec,
+                Title = title,
+                Subtitle = subtitle,
+                TextBrush = textBrush,
+                MarkBrush = markBrush,
+                DecorLines = lines,
+                Tiles = tiles,
+                TitleTop = Dip(t.TitleCenterY - t.TitleBoxH / 2),
+                TitleBoxHeight = Dip(t.TitleBoxH),
+                TitleFontSize = PtToDip(t.TitleFontPt),
+                SubtitleTop = Dip(t.SubtitleCenterY - t.SubtitleBoxH / 2),
+                SubtitleBoxHeight = Dip(t.SubtitleBoxH),
+                SubtitleFontSize = PtToDip(t.SubtitleFontPt)
+            };
+        }
+
+        public static (int Cols, int Rows) ResolveGrid(CoverLayoutType layout, bool landscape) => layout switch
+        {
+            CoverLayoutType.Grid6x2 => (6, 2),
+            CoverLayoutType.Grid4x3 => (4, 3),
+            CoverLayoutType.Grid3x4 => (3, 4),
+            _ => landscape ? (6, 2) : (3, 4)
+        };
+
+        private static (double W, double H, double Aspect) FitTiles(Template t, int cols, int rows, double aspect)
+        {
+            double maxW = (t.CollageBox.Width - (cols - 1) * t.GapX) / cols;
+            double maxH = (t.CollageBox.Height - (rows - 1) * t.GapY) / rows;
+            double w = Math.Min(maxW, maxH * aspect);
+            return (w, w / aspect, aspect);
+        }
+
+        private static double Dip(double mm) => PageSpecInfo.MmToDip(mm);
+        private static double PtToDip(double pt) => pt * 96.0 / 72.0;
+    }
+}
