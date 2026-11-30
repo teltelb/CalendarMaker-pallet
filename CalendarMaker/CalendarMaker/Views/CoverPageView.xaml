@@ -83,7 +83,7 @@
                 Height="{Binding SubtitleBoxHeight}">
             <TextBlock Text="{Binding Subtitle}"
                        Foreground="{Binding TextBrush}"
-                       FontFamily="Yu Gothic UI, Meiryo"
+                       FontFamily="Arial, Yu Gothic UI"
                        FontSize="{Binding SubtitleFontSize}"
                        TextAlignment="Center"
                        VerticalAlignment="Center"

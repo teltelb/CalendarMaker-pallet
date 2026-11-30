@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -15,13 +15,13 @@ namespace CalendarMaker.Services
         private const int WeeksToDisplay = 6;
         private const int DaysPerWeek = 7;
 
-        // 日付の色。月内 / 月外（薄い色）。
-        private static readonly Brush WeekdayBrush = Frozen(0x22, 0x22, 0x22);
-        private static readonly Brush SundayBrush = Frozen(0xCC, 0x00, 0x00);
-        private static readonly Brush SaturdayBrush = Frozen(0x00, 0x66, 0xCC);
-        private static readonly Brush OutWeekdayBrush = Frozen(0xB8, 0xB8, 0xB8);
-        private static readonly Brush OutSundayBrush = Frozen(0xEE, 0xA8, 0xA8);
-        private static readonly Brush OutSaturdayBrush = Frozen(0xA8, 0xC4, 0xEC);
+        // 日付の色（見本 PDF から実測）。月内 / 月外（薄い色）。
+        private static readonly Brush WeekdayBrush = Frozen(0x00, 0x00, 0x00);
+        private static readonly Brush SundayBrush = Frozen(0xFF, 0x00, 0x00);
+        private static readonly Brush SaturdayBrush = Frozen(0x42, 0x85, 0xF4);
+        private static readonly Brush OutWeekdayBrush = Frozen(0xB7, 0xB7, 0xB7);
+        private static readonly Brush OutSundayBrush = Frozen(0xFF, 0x99, 0x99);
+        private static readonly Brush OutSaturdayBrush = Frozen(0xA6, 0xC6, 0xFA);
 
         private static readonly string[] WeekdaysJp = { "日", "月", "火", "水", "木", "金", "土" };
         private static readonly string[] WeekdaysEn = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };

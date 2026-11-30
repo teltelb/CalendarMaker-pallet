@@ -139,9 +139,27 @@
                             <StackPanel Margin="14">
                                 <TextBlock Text="用紙とレイアウト" Style="{StaticResource SectionTitle}"/>
                                 <TextBlock Style="{StaticResource Hint}"
-                                           Text="縦用紙は「写真が上・カレンダーが下」、横用紙は「写真が左・カレンダーが右」になります。"/>
-                                <ComboBox ItemsSource="{Binding PaperOptions}" DisplayMemberPath="Label"
-                                          SelectedValuePath="Value" SelectedValue="{Binding Paper}"/>
+                                           Text="サイズと向きを選びます。どのサイズでも縦・横の両方を作れます。"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="90"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="サイズ" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding PaperSizeOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding PaperSize}"/>
+                                    <TextBlock Grid.Row="1" Text="向き" Style="{StaticResource FieldLabel}" VerticalAlignment="Top" Margin="0,2,10,8"/>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,2,0,4">
+                                        <RadioButton GroupName="Orientation" IsChecked="{Binding IsPortrait}" Margin="0,0,0,6"
+                                                     Content="縦（写真が上・カレンダーが下）"/>
+                                        <RadioButton GroupName="Orientation" IsChecked="{Binding IsLandscape}"
+                                                     Content="横（写真が左・カレンダーが右）"/>
+                                    </StackPanel>
+                                </Grid>
 
                                 <TextBlock Text="期間" Style="{StaticResource SectionTitle}" Margin="0,14,0,6"/>
                                 <Grid>

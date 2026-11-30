@@ -49,6 +49,13 @@ namespace CalendarMaker.ViewModels
         public IReadOnlyList<NamedOption<PaperPreset>> PaperOptions { get; } =
             PageSpecInfo.All.Select(p => new NamedOption<PaperPreset>(p.Preset, p.Label)).ToList();
 
+        public IReadOnlyList<NamedOption<string>> PaperSizeOptions { get; } = new[]
+        {
+            new NamedOption<string>("A4", "A4（210×297mm）"),
+            new NamedOption<string>("A3", "A3（297×420mm）"),
+            new NamedOption<string>("A5", "A5（148×210mm）"),
+        };
+
         public IReadOnlyList<int> YearOptions { get; } = Enumerable.Range(DateTime.Now.Year - 2, 9).ToList();
 
         public IReadOnlyList<NamedOption<int>> MonthOptions { get; } =
@@ -111,13 +118,34 @@ namespace CalendarMaker.ViewModels
                 Settings.Paper = value;
                 foreach (var row in ImageRows) row.UseTall = IsLandscape;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(PaperSize));
                 OnPropertyChanged(nameof(IsLandscape));
+                OnPropertyChanged(nameof(IsPortrait));
                 OnPropertyChanged(nameof(CropAspectText));
                 Rebuild();
             }
         }
 
-        public bool IsLandscape => Settings.PageSpec.IsLandscape;
+        /// <summary>用紙サイズ（"A3"/"A4"/"A5"）。向きはそのまま。</summary>
+        public string PaperSize
+        {
+            get => Settings.PageSpec.SizeName;
+            set { if (!string.IsNullOrEmpty(value)) Paper = PageSpecInfo.Compose(value, IsLandscape); }
+        }
+
+        /// <summary>横向き（写真左・カレンダー右）なら true。サイズはそのまま。</summary>
+        public bool IsLandscape
+        {
+            get => Settings.PageSpec.IsLandscape;
+            set => Paper = PageSpecInfo.Compose(PaperSize, value);
+        }
+
+        /// <summary>縦向き（写真上・カレンダー下）なら true。ラジオボタン用。</summary>
+        public bool IsPortrait
+        {
+            get => !IsLandscape;
+            set { if (value) IsLandscape = false; }
+        }
 
         public string CropAspectText => IsLandscape ? "縦長 2:3" : "横長 3:2";
 

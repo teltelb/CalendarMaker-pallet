@@ -6,7 +6,7 @@
              SnapsToDevicePixels="True">
     <!--
         A4 横（デザインサイズ 1122.5×793.7 DIP）。写真左（2:3）・カレンダー右。
-        A5 横はこれを縮小して出力する。
+        A3 横はこれを拡大、A5 横は縮小して出力する。
         位置は見本（仕様書/カレンダー横_カレンダー.jpg）の実測値（mm）を DIP に換算したもの。
           写真      x 5.3  y 27.5  w 117.6  h 176.4 mm
           カレンダー x 125.5 y 27.5  w 167.1  h 176.4 mm（見出し 27.7mm、曜日行 7.7mm、日付 6 行）
@@ -61,14 +61,14 @@
             </Grid>
 
             <!-- 表 -->
-            <Border Grid.Row="1" BorderBrush="#7A7A7A" BorderThickness="1.2">
+            <Border Grid.Row="1" BorderBrush="#7A7A7A" BorderThickness="1">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="29"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <ItemsControl Grid.Row="0" ItemsSource="{Binding Weekdays}">
+                    <ItemsControl Grid.Row="0" ItemsSource="{Binding Weekdays}" AlternationCount="7">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <UniformGrid Columns="7" Rows="1"/>
@@ -76,7 +76,18 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="#9A9A9A" BorderThickness="0.5,0.5,0.5,1">
+                                <Border>
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="#9A9A9A"/>
+                                        <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Value="6">
+                                                <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
                                     <TextBlock Text="{Binding Label}"
                                                Foreground="{Binding Foreground}"
                                                FontFamily="Yu Gothic UI, Meiryo"
@@ -97,7 +108,28 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="#9A9A9A" BorderThickness="0.5" Padding="9,6,4,2">
+                                <Border Padding="9,6,4,2">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="#9A9A9A"/>
+                                        <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsLastColumn}" Value="True">
+                                                <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsLastRow}" Value="True">
+                                                <Setter Property="BorderThickness" Value="0,0,1,0"/>
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsLastColumn}" Value="True"/>
+                                                    <Condition Binding="{Binding IsLastRow}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="BorderThickness" Value="0"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
                                     <StackPanel>
                                         <TextBlock Text="{Binding Day}"
                                                    Foreground="{Binding NumberBrush}"

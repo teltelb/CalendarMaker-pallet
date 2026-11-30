@@ -29,12 +29,12 @@ namespace CalendarMaker.Services
             TitleCenterY: 181, TitleBoxH: 32, TitleFontPt: 72,
             SubtitleCenterY: 200.6, SubtitleBoxH: 10, SubtitleFontPt: 16);
 
-        // A4 縦 210×297mm
+        // A4 縦 210×297mm（見本「壁掛けカレンダー縦 (2).pdf」の表紙を A4 縦に換算した実測値）
         private static readonly Template Portrait = new(
-            MarkY: 13, MarkLen: 5.3, MarkCentersX: new[] { 45.0, 105.0, 165.0 },
-            CollageBox: new Rect(15, 30, 180, 192), GapX: 5, GapY: 7,
-            TitleCenterY: 248, TitleBoxH: 32, TitleFontPt: 66,
-            SubtitleCenterY: 268, SubtitleBoxH: 10, SubtitleFontPt: 16);
+            MarkY: 9.0, MarkLen: 6.6, MarkCentersX: new[] { 42.7, 105.0, 167.3 },
+            CollageBox: new Rect(13.5, 40.7, 183, 168.4), GapX: 4.0, GapY: 4.3,
+            TitleCenterY: 244.3, TitleBoxH: 30, TitleFontPt: 58,
+            SubtitleCenterY: 265.8, SubtitleBoxH: 10, SubtitleFontPt: 19);
 
         public static CoverPageViewModel Build(
             PageSpecInfo spec,
@@ -90,7 +90,7 @@ namespace CalendarMaker.Services
 
             var textBrush = new SolidColorBrush(textColor);
             textBrush.Freeze();
-            var markBrush = new SolidColorBrush(Color.FromRgb(0x77, 0x77, 0x77));
+            var markBrush = new SolidColorBrush(Color.FromRgb(0x99, 0x99, 0x99));
             markBrush.Freeze();
 
             return new CoverPageViewModel

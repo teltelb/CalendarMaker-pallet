@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Printing;
 using System.Windows;
 using System.Windows.Controls;
@@ -28,8 +28,8 @@ namespace CalendarMaker.Services
                 dlg.PrintTicket.PageOrientation = spec.IsLandscape ? PageOrientation.Landscape : PageOrientation.Portrait;
                 dlg.PrintTicket.PageMediaSize = new PageMediaSize(spec.Preset switch
                 {
-                    PaperPreset.A3Portrait => PageMediaSizeName.ISOA3,
-                    PaperPreset.A5Landscape => PageMediaSizeName.ISOA5,
+                    PaperPreset.A3Portrait or PaperPreset.A3Landscape => PageMediaSizeName.ISOA3,
+                    PaperPreset.A5Portrait or PaperPreset.A5Landscape => PageMediaSizeName.ISOA5,
                     _ => PageMediaSizeName.ISOA4
                 });
             }
