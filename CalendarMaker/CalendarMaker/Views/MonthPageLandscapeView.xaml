@@ -40,25 +40,7 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- 見出し：月番号＋月名＋年 -->
-            <Grid Grid.Row="0" Margin="20,0,0,4">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0"
-                           Text="{Binding Month}"
-                           FontFamily="Impact"
-                           FontSize="104"
-                           LineStackingStrategy="BlockLineHeight"
-                           LineHeight="104"
-                           VerticalAlignment="Bottom"
-                           Margin="0,0,18,-6"/>
-                <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,-2">
-                    <TextBlock Text="{Binding MonthName}" FontFamily="Segoe UI, Yu Gothic UI" FontSize="50" Margin="0,0,0,-4"/>
-                    <TextBlock Text="{Binding YearText}" FontFamily="Yu Gothic UI, Meiryo" FontSize="18" FontWeight="SemiBold" Foreground="#333"/>
-                </StackPanel>
-            </Grid>
+            <!-- 見出し（行 0）は下の Canvas に絶対位置で置く -->
 
             <!-- 表 -->
             <Border Grid.Row="1" BorderBrush="#7A7A7A" BorderThickness="1">
@@ -90,11 +72,11 @@
                                 </Border.Style>
                                     <TextBlock Text="{Binding Label}"
                                                Foreground="{Binding Foreground}"
-                                               FontFamily="Yu Gothic UI, Meiryo"
-                                               FontSize="12"
-                                               FontWeight="SemiBold"
+                                               FontFamily="{StaticResource WeekdayFont}"
+                                               FontSize="16.8"
                                                HorizontalAlignment="Center"
-                                               VerticalAlignment="Center"/>
+                                               VerticalAlignment="Center"
+                                               Margin="0,5.2,0,0"/>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -108,7 +90,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Padding="9,6,4,2">
+                                <Border>
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="BorderBrush" Value="#9A9A9A"/>
@@ -130,22 +112,27 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                    <StackPanel>
+                                    <!--
+                                        日付：Impact 26.9。マス左端から 23 を中心に、基準線はマス上端から 31（見本どおり）。
+                                        記念日：MS Pゴシック 7.9、赤。マス左端から 3.1、基準線は日付の基準線の 17.5 下。
+                                    -->
+                                    <StackPanel Margin="0,3.9,0,0">
                                         <TextBlock Text="{Binding Day}"
                                                    Foreground="{Binding NumberBrush}"
-                                                   FontFamily="Impact"
-                                                   FontSize="27"/>
-                                        <ItemsControl ItemsSource="{Binding AnniversaryDisplayLines}" ClipToBounds="True">
+                                                   FontFamily="{StaticResource NumberFont}"
+                                                   FontSize="26.9"
+                                                   Width="46"
+                                                   HorizontalAlignment="Left"
+                                                   TextAlignment="Center"/>
+                                        <ItemsControl ItemsSource="{Binding AnniversaryDisplayLines}" ClipToBounds="True" Margin="3.1,5.0,3,0">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <TextBlock Text="{Binding}"
-                                                               FontFamily="Yu Gothic UI, Meiryo"
-                                                               FontSize="9.5"
-                                                               Foreground="#C00"
+                                                               FontFamily="{StaticResource LabelFont}"
+                                                               FontSize="7.9"
+                                                               Foreground="#FF0000"
                                                                TextWrapping="NoWrap"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               LineStackingStrategy="BlockLineHeight"
-                                                               LineHeight="11.5"/>
+                                                               TextTrimming="CharacterEllipsis"/>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
@@ -157,5 +144,26 @@
                 </Grid>
             </Border>
         </Grid>
+
+        <!--
+            見出し：月番号＋月名＋年。見本「壁掛けカレンダーA4横.pdf」の文字の基準線に合わせて置く。
+            上端 = 基準線 − 文字サイズ × アセント（Impact 1.0088、Arial 0.9216）
+              月番号 Impact 114.4  中心 x 520.4  基準線 y 202.6
+              月名   Arial  49.4   左端 x 568.7  基準線 y 163.0
+              年     Arial（漢字は MS Pゴシック）25.8  左端 x 568.7  基準線 y 204.2
+        -->
+        <TextBlock Canvas.Left="440.4" Canvas.Top="87.2" Width="160"
+                   Text="{Binding Month}"
+                   FontFamily="{StaticResource NumberFont}"
+                   FontSize="114.4"
+                   TextAlignment="Center"/>
+        <TextBlock Canvas.Left="568.7" Canvas.Top="117.5"
+                   Text="{Binding MonthName}"
+                   FontFamily="{StaticResource MonthNameFont}"
+                   FontSize="49.4"/>
+        <TextBlock Canvas.Left="568.7" Canvas.Top="180.4"
+                   Text="{Binding YearText}"
+                   FontFamily="{StaticResource YearFont}"
+                   FontSize="25.8"/>
     </Canvas>
 </UserControl>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
@@ -19,22 +19,29 @@ namespace CalendarMaker.Services
         private sealed record Template(
             double MarkY, double MarkLen, double[] MarkCentersX,
             Rect CollageBox, double GapX, double GapY,
-            double TitleCenterY, double TitleBoxH, double TitleFontPt,
-            double SubtitleCenterY, double SubtitleBoxH, double SubtitleFontPt);
+            double TitleBaselineY, double TitleFontPt,
+            double SubtitleBaselineY, double SubtitleFontPt, FontMetrics SubtitleFont);
+
+        /// <summary>書体の縦方向の比率（WPF の FontFamily.Baseline / LineSpacing と同じ値）。</summary>
+        private readonly record struct FontMetrics(double Ascent, double LineSpacing);
+
+        private static readonly FontMetrics Impact = new(1.0088, 1.2197);
+        private static readonly FontMetrics MsPGothic = new(0.8594, 1.0);
+        private static readonly FontMetrics MPlus1Code = new(1.0, 1.235);
 
         // A4 横 297×210mm
         private static readonly Template Landscape = new(
             MarkY: 12.5, MarkLen: 5.3, MarkCentersX: new[] { 63.7, 148.5, 233.3 },
             CollageBox: new Rect(20, 29.9, 257, 119), GapX: 5.3, GapY: 8.2,
-            TitleCenterY: 181, TitleBoxH: 32, TitleFontPt: 72,
-            SubtitleCenterY: 200.6, SubtitleBoxH: 10, SubtitleFontPt: 16);
+            TitleBaselineY: 189.95, TitleFontPt: 68.25,
+            SubtitleBaselineY: 202.55, SubtitleFontPt: 17.5, SubtitleFont: MPlus1Code);
 
         // A4 縦 210×297mm（見本「壁掛けカレンダー縦 (2).pdf」の表紙を A4 縦に換算した実測値）
         private static readonly Template Portrait = new(
             MarkY: 9.0, MarkLen: 6.6, MarkCentersX: new[] { 42.7, 105.0, 167.3 },
             CollageBox: new Rect(13.5, 40.7, 183, 168.4), GapX: 4.0, GapY: 4.3,
-            TitleCenterY: 244.3, TitleBoxH: 30, TitleFontPt: 58,
-            SubtitleCenterY: 265.8, SubtitleBoxH: 10, SubtitleFontPt: 19);
+            TitleBaselineY: 252.3, TitleFontPt: 56.5,
+            SubtitleBaselineY: 268.4, SubtitleFontPt: 20.7, SubtitleFont: MsPGothic);
 
         public static CoverPageViewModel Build(
             PageSpecInfo spec,
@@ -102,11 +109,12 @@ namespace CalendarMaker.Services
                 MarkBrush = markBrush,
                 DecorLines = lines,
                 Tiles = tiles,
-                TitleTop = Dip(t.TitleCenterY - t.TitleBoxH / 2),
-                TitleBoxHeight = Dip(t.TitleBoxH),
+                // 文字の基準線が見本と同じ高さに来るよう、上端 = 基準線 − 文字サイズ × アセント
+                TitleTop = Dip(t.TitleBaselineY) - PtToDip(t.TitleFontPt) * Impact.Ascent,
+                TitleBoxHeight = PtToDip(t.TitleFontPt) * Impact.LineSpacing,
                 TitleFontSize = PtToDip(t.TitleFontPt),
-                SubtitleTop = Dip(t.SubtitleCenterY - t.SubtitleBoxH / 2),
-                SubtitleBoxHeight = Dip(t.SubtitleBoxH),
+                SubtitleTop = Dip(t.SubtitleBaselineY) - PtToDip(t.SubtitleFontPt) * t.SubtitleFont.Ascent,
+                SubtitleBoxHeight = PtToDip(t.SubtitleFontPt) * t.SubtitleFont.LineSpacing,
                 SubtitleFontSize = PtToDip(t.SubtitleFontPt)
             };
         }

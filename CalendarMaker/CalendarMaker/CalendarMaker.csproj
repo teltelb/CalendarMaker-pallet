@@ -18,4 +18,10 @@
     <Folder Include="Assets\" />
   </ItemGroup>
 
+  <!-- 見本どおりの書体を同梱する（どちらも SIL Open Font License 1.1） -->
+  <ItemGroup>
+    <Resource Include="Fonts\*.ttf" />
+    <None Include="Fonts\OFL-*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

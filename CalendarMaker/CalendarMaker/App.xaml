@@ -12,6 +12,18 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <conv:NotNullConverter x:Key="NotNull"/>
 
+        <!--
+            ページで使う書体（見本 PDF に埋め込まれていたものと同じ）。
+            しっぽり アンチック・M PLUS 1 Code は Fonts フォルダに同梱。それ以外は Windows 標準。
+        -->
+        <FontFamily x:Key="NumberFont">Impact</FontFamily>
+        <FontFamily x:Key="MonthNameFont">Arial, MS PGothic</FontFamily>
+        <FontFamily x:Key="YearFont">Arial, MS PGothic</FontFamily>
+        <FontFamily x:Key="WeekdayFont">pack://application:,,,/CalendarMaker;component/Fonts/#Shippori Antique</FontFamily>
+        <FontFamily x:Key="LabelFont">MS PGothic</FontFamily>
+        <FontFamily x:Key="CoverSubtitlePortraitFont">MS PGothic</FontFamily>
+        <FontFamily x:Key="CoverSubtitleLandscapeFont">pack://application:,,,/CalendarMaker;component/Fonts/#M PLUS 1 Code</FontFamily>
+
         <!-- 画像が未設定の枠に、画面プレビューのときだけ灰色の案内を出す（PDF・印刷には出ない） -->
         <Style x:Key="PreviewPlaceholderStyle" TargetType="Border">
             <Setter Property="Visibility" Value="Collapsed"/>

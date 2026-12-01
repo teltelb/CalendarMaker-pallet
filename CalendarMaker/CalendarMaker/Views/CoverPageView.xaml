@@ -68,10 +68,10 @@
                 Height="{Binding TitleBoxHeight}">
             <TextBlock Text="{Binding Title}"
                        Foreground="{Binding TextBrush}"
-                       FontFamily="Impact"
+                       FontFamily="{StaticResource NumberFont}"
                        FontSize="{Binding TitleFontSize}"
                        TextAlignment="Center"
-                       VerticalAlignment="Center"
+                       VerticalAlignment="Top"
                        TextTrimming="CharacterEllipsis"
                        Margin="20,0"/>
         </Border>
@@ -81,14 +81,25 @@
                 Canvas.Top="{Binding SubtitleTop}"
                 Width="{Binding DesignDipW}"
                 Height="{Binding SubtitleBoxHeight}">
+            <!-- 書体は見本どおり、縦は MS Pゴシック、横は M PLUS 1 Code -->
             <TextBlock Text="{Binding Subtitle}"
                        Foreground="{Binding TextBrush}"
-                       FontFamily="Arial, Yu Gothic UI"
                        FontSize="{Binding SubtitleFontSize}"
                        TextAlignment="Center"
-                       VerticalAlignment="Center"
+                       VerticalAlignment="Top"
                        TextTrimming="CharacterEllipsis"
-                       Margin="20,0"/>
+                       Margin="20,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="FontFamily" Value="{StaticResource CoverSubtitlePortraitFont}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Spec.IsLandscape}" Value="True">
+                                <Setter Property="FontFamily" Value="{StaticResource CoverSubtitleLandscapeFont}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
         </Border>
     </Canvas>
 </UserControl>

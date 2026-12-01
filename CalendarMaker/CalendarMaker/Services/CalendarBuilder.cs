@@ -21,7 +21,7 @@ namespace CalendarMaker.Services
         private static readonly Brush SaturdayBrush = Frozen(0x42, 0x85, 0xF4);
         private static readonly Brush OutWeekdayBrush = Frozen(0xB7, 0xB7, 0xB7);
         private static readonly Brush OutSundayBrush = Frozen(0xFF, 0x99, 0x99);
-        private static readonly Brush OutSaturdayBrush = Frozen(0xA6, 0xC6, 0xFA);
+        private static readonly Brush OutSaturdayBrush = Frozen(0xA4, 0xC2, 0xF4);
 
         private static readonly string[] WeekdaysJp = { "日", "月", "火", "水", "木", "金", "土" };
         private static readonly string[] WeekdaysEn = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
