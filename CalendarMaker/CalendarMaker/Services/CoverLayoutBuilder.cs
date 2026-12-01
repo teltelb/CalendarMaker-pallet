@@ -17,8 +17,8 @@ namespace CalendarMaker.Services
         public readonly record struct CoverImage(string Path, Rect CropWide, Rect CropTall, double? Aspect, string Label);
 
         private sealed record Template(
-            double MarkY, double MarkLen, double[] MarkCentersX,
-            Rect CollageBox, double GapX, double GapY,
+            double MarkY, double MarkLen, double[] MarkCentersX, double MarkThicknessDip,
+            Rect CollageBox, double GapX, double GapY, double TextCenterX,
             double TitleBaselineY, double TitleFontPt,
             double SubtitleBaselineY, double SubtitleFontPt, FontMetrics SubtitleFont);
 
@@ -29,17 +29,18 @@ namespace CalendarMaker.Services
         private static readonly FontMetrics MsPGothic = new(0.8594, 1.0);
         private static readonly FontMetrics MPlus1Code = new(1.0, 1.235);
 
-        // A4 横 297×210mm
+        // A4 横 297×210mm（見本「壁掛けカレンダーA4横.pdf」の表紙から読み取った座標）
+        // 見本は写真・飾り線・文字がページ中央より 2.6mm 右（中心 x 151.16mm）に寄っているので、それに合わせる。
         private static readonly Template Landscape = new(
-            MarkY: 12.5, MarkLen: 5.3, MarkCentersX: new[] { 63.7, 148.5, 233.3 },
-            CollageBox: new Rect(20, 29.9, 257, 119), GapX: 5.3, GapY: 8.2,
+            MarkY: 12.859, MarkLen: 5.556, MarkCentersX: new[] { 66.49, 151.16, 235.83 }, MarkThicknessDip: 1.0,
+            CollageBox: new Rect(26.935, 29.739, 248.45, 118.67), GapX: 5.556, GapY: 8.334, TextCenterX: 151.16,
             TitleBaselineY: 189.95, TitleFontPt: 68.25,
             SubtitleBaselineY: 202.55, SubtitleFontPt: 17.5, SubtitleFont: MPlus1Code);
 
-        // A4 縦 210×297mm（見本「壁掛けカレンダー縦 (2).pdf」の表紙を A4 縦に換算した実測値）
+        // A4 縦 210×297mm（見本「壁掛けカレンダー縦 (2).pdf」の表紙から読み取った座標を A4 縦に換算）
         private static readonly Template Portrait = new(
-            MarkY: 9.0, MarkLen: 6.6, MarkCentersX: new[] { 42.7, 105.0, 167.3 },
-            CollageBox: new Rect(13.5, 40.7, 183, 168.4), GapX: 4.0, GapY: 4.3,
+            MarkY: 9.102, MarkLen: 6.747, MarkCentersX: new[] { 42.72, 105.03, 167.32 }, MarkThicknessDip: 0.71,
+            CollageBox: new Rect(13.388, 40.614, 183.25, 168.75), GapX: 3.651, GapY: 4.128, TextCenterX: 105.0,
             TitleBaselineY: 252.3, TitleFontPt: 56.5,
             SubtitleBaselineY: 268.4, SubtitleFontPt: 20.7, SubtitleFont: MsPGothic);
 
@@ -91,7 +92,7 @@ namespace CalendarMaker.Services
                     X1 = Dip(cx - t.MarkLen / 2),
                     X2 = Dip(cx + t.MarkLen / 2),
                     Y = Dip(t.MarkY),
-                    StrokeThickness = 1
+                    StrokeThickness = t.MarkThicknessDip
                 });
             }
 
@@ -109,6 +110,8 @@ namespace CalendarMaker.Services
                 MarkBrush = markBrush,
                 DecorLines = lines,
                 Tiles = tiles,
+                // 文字の枠（ページ幅）を、中心が TextCenterX に来るよう置く
+                TextLeft = Dip(t.TextCenterX) - spec.DesignDipW / 2,
                 // 文字の基準線が見本と同じ高さに来るよう、上端 = 基準線 − 文字サイズ × アセント
                 TitleTop = Dip(t.TitleBaselineY) - PtToDip(t.TitleFontPt) * Impact.Ascent,
                 TitleBoxHeight = PtToDip(t.TitleFontPt) * Impact.LineSpacing,

@@ -25,8 +25,10 @@ namespace CalendarMaker.Views
             view.DataContext = vm;
             view.Width = vm.DesignDipW;
             view.Height = vm.DesignDipH;
-            view.UseLayoutRounding = true;
-            view.SnapsToDevicePixels = true;
+            // 画面プレビューは画素に揃えてくっきり見せる。
+            // PDF・印刷は 1 DIP 単位に丸めると見本の座標から最大 0.5 DIP ずれるので、丸めない。
+            view.UseLayoutRounding = isPreview;
+            view.SnapsToDevicePixels = isPreview;
             return view;
         }
 

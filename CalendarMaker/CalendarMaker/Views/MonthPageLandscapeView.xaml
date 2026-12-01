@@ -1,4 +1,4 @@
-<UserControl x:Class="CalendarMaker.Views.MonthPageLandscapeView"
+﻿<UserControl x:Class="CalendarMaker.Views.MonthPageLandscapeView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:CalendarMaker.Views"
@@ -7,14 +7,16 @@
     <!--
         A4 横（デザインサイズ 1122.5×793.7 DIP）。写真左（2:3）・カレンダー右。
         A3 横はこれを拡大、A5 横は縮小して出力する。
-        位置は見本（仕様書/カレンダー横_カレンダー.jpg）の実測値（mm）を DIP に換算したもの。
-          写真      x 5.3  y 27.5  w 117.6  h 176.4 mm
-          カレンダー x 125.5 y 27.5  w 167.1  h 176.4 mm（見出し 27.7mm、曜日行 7.7mm、日付 6 行）
+        位置は見本（壁掛けカレンダーA4横.pdf）から読み取った座標（DIP）。
+          写真      x 20.2   y 103.5  w 443.6  h 665.4
+          見出し    月番号・月名・年（位置は文字の基準線で合わせる）
+          表        罫線の中心が x 475.9〜1104.2（7 等分）、y 211.8 / 241.2（曜日行）〜769.4（6 等分）
+        書体は見本と同じ（App.xaml の NumberFont などを参照）。
     -->
     <Canvas Background="White">
 
         <!-- 写真 -->
-        <Border Canvas.Left="20" Canvas.Top="104" Width="444.5" Height="666.7" ClipToBounds="True">
+        <Border Canvas.Left="20.2" Canvas.Top="103.5" Width="443.6" Height="665.4" ClipToBounds="True">
             <Grid>
                 <Border Style="{StaticResource PreviewPlaceholderStyle}">
                     <TextBlock Text="画像未設定&#x0a;（「月別画像」タブで設定）" FontSize="18" Foreground="#9AA0A6"
@@ -23,7 +25,7 @@
                 <Image Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality">
                     <Image.Source>
-                        <MultiBinding Converter="{StaticResource CroppedImageConverter}" ConverterParameter="445">
+                        <MultiBinding Converter="{StaticResource CroppedImageConverter}" ConverterParameter="444">
                             <Binding Path="ImagePath"/>
                             <Binding Path="ImageCropRect"/>
                             <Binding Path="(views:ImageRender.PixelsPerDip)" RelativeSource="{RelativeSource Self}"/>
@@ -33,120 +35,8 @@
             </Grid>
         </Border>
 
-        <!-- カレンダー -->
-        <Grid Canvas.Left="474" Canvas.Top="104" Width="631.6" Height="666.7">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="104.6"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-
-            <!-- 見出し（行 0）は下の Canvas に絶対位置で置く -->
-
-            <!-- 表 -->
-            <Border Grid.Row="1" BorderBrush="#7A7A7A" BorderThickness="1">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="29"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <ItemsControl Grid.Row="0" ItemsSource="{Binding Weekdays}" AlternationCount="7">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="7" Rows="1"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border>
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="#9A9A9A"/>
-                                        <Setter Property="BorderThickness" Value="0,0,1,1"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Value="6">
-                                                <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                    <TextBlock Text="{Binding Label}"
-                                               Foreground="{Binding Foreground}"
-                                               FontFamily="{StaticResource WeekdayFont}"
-                                               FontSize="16.8"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center"
-                                               Margin="0,5.2,0,0"/>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Cells}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="7" Rows="6"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border>
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="#9A9A9A"/>
-                                        <Setter Property="BorderThickness" Value="0,0,1,1"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsLastColumn}" Value="True">
-                                                <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsLastRow}" Value="True">
-                                                <Setter Property="BorderThickness" Value="0,0,1,0"/>
-                                            </DataTrigger>
-                                            <MultiDataTrigger>
-                                                <MultiDataTrigger.Conditions>
-                                                    <Condition Binding="{Binding IsLastColumn}" Value="True"/>
-                                                    <Condition Binding="{Binding IsLastRow}" Value="True"/>
-                                                </MultiDataTrigger.Conditions>
-                                                <Setter Property="BorderThickness" Value="0"/>
-                                            </MultiDataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                    <!--
-                                        日付：Impact 26.9。マス左端から 23 を中心に、基準線はマス上端から 31（見本どおり）。
-                                        記念日：MS Pゴシック 7.9、赤。マス左端から 3.1、基準線は日付の基準線の 17.5 下。
-                                    -->
-                                    <StackPanel Margin="0,3.9,0,0">
-                                        <TextBlock Text="{Binding Day}"
-                                                   Foreground="{Binding NumberBrush}"
-                                                   FontFamily="{StaticResource NumberFont}"
-                                                   FontSize="26.9"
-                                                   Width="46"
-                                                   HorizontalAlignment="Left"
-                                                   TextAlignment="Center"/>
-                                        <ItemsControl ItemsSource="{Binding AnniversaryDisplayLines}" ClipToBounds="True" Margin="3.1,5.0,3,0">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding}"
-                                                               FontFamily="{StaticResource LabelFont}"
-                                                               FontSize="7.9"
-                                                               Foreground="#FF0000"
-                                                               TextWrapping="NoWrap"
-                                                               TextTrimming="CharacterEllipsis"/>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Grid>
-            </Border>
-        </Grid>
-
         <!--
-            見出し：月番号＋月名＋年。見本「壁掛けカレンダーA4横.pdf」の文字の基準線に合わせて置く。
+            見出し：月番号＋月名＋年。見本の文字の基準線に合わせて置く。
             上端 = 基準線 − 文字サイズ × アセント（Impact 1.0088、Arial 0.9216）
               月番号 Impact 114.4  中心 x 520.4  基準線 y 202.6
               月名   Arial  49.4   左端 x 568.7  基準線 y 163.0
@@ -165,5 +55,89 @@
                    Text="{Binding YearText}"
                    FontFamily="{StaticResource YearFont}"
                    FontSize="25.8"/>
+
+        <!-- 表の中身（罫線の中心から中心まで：x 475.9〜1104.2、y 211.8〜769.4） -->
+        <Grid Canvas.Left="475.9" Canvas.Top="211.8" Width="628.3" Height="557.6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="29.4"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 曜日：しっぽり アンチック 16.8、行の中央（基準線 y 233.5 付近） -->
+            <ItemsControl Grid.Row="0" ItemsSource="{Binding Weekdays}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="7" Rows="1"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Label}"
+                                   Foreground="{Binding Foreground}"
+                                   FontFamily="{StaticResource WeekdayFont}"
+                                   FontSize="16.8"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,0,0.7"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <ItemsControl Grid.Row="1" ItemsSource="{Binding Cells}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="7" Rows="6"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <!--
+                            日付：Impact 26.9。マス左端の罫線から 22 を中心に、基準線は上の罫線から 28.4（見本どおり）。
+                            記念日：MS Pゴシック 7.9、赤。マス左端の罫線から 3.0、基準線は上の罫線から 45.9。
+                        -->
+                        <StackPanel Margin="0,1.26,0,0" ClipToBounds="True">
+                            <TextBlock Text="{Binding Day}"
+                                       Foreground="{Binding NumberBrush}"
+                                       FontFamily="{StaticResource NumberFont}"
+                                       FontSize="26.9"
+                                       Width="44"
+                                       HorizontalAlignment="Left"
+                                       TextAlignment="Center"/>
+                            <ItemsControl ItemsSource="{Binding AnniversaryDisplayLines}" Margin="3.0,5.04,3,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}"
+                                                   FontFamily="{StaticResource LabelFont}"
+                                                   FontSize="7.9"
+                                                   Foreground="#FF0000"
+                                                   TextWrapping="NoWrap"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
+
+        <!--
+            罫線：見本と同じ座標・黒・太さ 0.86。
+            画面プレビューは縮小表示で細い線が消えないよう 1 にする（出力は 0.86）。
+        -->
+        <Path Stroke="Black" SnapsToDevicePixels="False"
+              Data="M475.9,211.37 V769.83 M565.66,211.37 V769.83 M655.41,211.37 V769.83 M745.17,211.37 V769.83 M834.93,211.37 V769.83 M924.69,211.37 V769.83 M1014.44,211.37 V769.83 M1104.2,211.37 V769.83
+                    M475.47,211.8 H1104.63 M475.47,241.2 H1104.63 M475.47,329.23 H1104.63 M475.47,417.27 H1104.63 M475.47,505.3 H1104.63 M475.47,593.33 H1104.63 M475.47,681.37 H1104.63 M475.47,769.4 H1104.63">
+            <Path.Style>
+                <Style TargetType="Path">
+                    <Setter Property="StrokeThickness" Value="0.86"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding (views:ImageRender.IsPreview), RelativeSource={RelativeSource Self}}" Value="True">
+                            <Setter Property="StrokeThickness" Value="1"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Path.Style>
+        </Path>
     </Canvas>
 </UserControl>

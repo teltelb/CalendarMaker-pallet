@@ -22,6 +22,9 @@ namespace CalendarMaker.ViewModels
         public IReadOnlyList<CoverDecorLineViewModel> DecorLines { get; init; } = new List<CoverDecorLineViewModel>();
         public IReadOnlyList<CoverTileViewModel> Tiles { get; init; } = new List<CoverTileViewModel>();
 
+        /// <summary>タイトル・サブタイトルの枠（幅はページ幅）の左端。見本どおり中心をずらすために使う。</summary>
+        public double TextLeft { get; init; }
+
         public double TitleTop { get; init; }
         public double TitleBoxHeight { get; init; }
         public double TitleFontSize { get; init; }
