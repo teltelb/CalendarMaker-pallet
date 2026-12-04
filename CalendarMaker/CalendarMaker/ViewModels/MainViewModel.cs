@@ -172,7 +172,9 @@ namespace CalendarMaker.ViewModels
             OnPropertyChanged(nameof(StartMonthNumber));
             OnPropertyChanged(nameof(PeriodText));
             OnPropertyChanged(nameof(CoverTitlePlaceholder));
+            OnPropertyChanged(nameof(HolidayStatusText));
             Rebuild();
+            EnsureHolidaysForPeriod();
         }
 
         public string PeriodText
@@ -552,11 +554,14 @@ namespace CalendarMaker.ViewModels
             get
             {
                 if (_allHolidays.Count == 0) return "祝日データがありません。「祝日を更新」を押してください（インターネット接続が必要）。";
-                var min = _allHolidays.Min(h => h.Date).Year;
-                var max = _allHolidays.Max(h => h.Date).Year;
-                var end = Settings.EndMonthLastDay;
-                string warn = Settings.StartMonth.Year < min || end.Year > max
-                    ? $"\n※ カレンダーの期間に、データのない年が含まれています（データは {min}〜{max} 年）。"
+                var have = _allHolidays.Select(h => h.Date.Year).ToHashSet();
+                var min = have.Min();
+                var max = have.Max();
+                // 警告はカレンダーの期間の年だけで判定（翌月頭の月外の日だけが入る年は対象外）
+                var lacking = Enumerable.Range(Settings.StartMonth.Year, Settings.EndMonthLastDay.Year - Settings.StartMonth.Year + 1)
+                    .Where(y => !have.Contains(y)).ToList();
+                string warn = lacking.Count > 0
+                    ? $"\n※ {string.Join("・", lacking)} 年の祝日データがまだ取得元にありません（その年の祝日は入りません）。"
                     : string.Empty;
                 return $"{min}〜{max} 年の祝日データを使用中。{warn}";
             }
@@ -603,13 +608,23 @@ namespace CalendarMaker.ViewModels
         /// </summary>
         public async Task<bool> RefreshHolidaysAsync(bool suppressErrors = true, CancellationToken cancellationToken = default)
         {
+            _refreshing = true;
             try
             {
-                // データは数 KB なので毎回全件取得する（条件付き取得だと、古い形式のキャッシュが更新されないため）
-                var result = await _holidayService.FetchHolidaysAsync(1900, 2999, null, cancellationToken);
+                // date.json（前年〜翌年）＋ カレンダーの期間（前後の月外の日を含む）の年を年別データから取る。
+                // データは数 KB なので毎回取り直す（条件付き取得だと、古い形式のキャッシュが更新されないため）。
+                var result = await _holidayService.FetchForYearsAsync(NeededHolidayYears(), cancellationToken);
                 if (result.Holidays.Count == 0) throw new InvalidOperationException("祝日データが空でした。");
 
-                _allHolidays = result.Holidays.ToList();
+                // 今回取った年は置き換え、それ以外の年は前に保存したものを残す
+                var fetchedYears = result.CoveredYears.ToHashSet();
+                _allHolidays = _allHolidays
+                    .Where(h => !fetchedYears.Contains(h.Date.Year))
+                    .Concat(result.Holidays)
+                    .OrderBy(h => h.Date)
+                    .ToList();
+                _missingYears.Clear();
+                foreach (int y in result.MissingYears) _missingYears.Add(y);
                 Settings.HolidaysSourceLastModified = result.LastModified;
 
                 Settings.HolidaysLastFetched = DateTimeOffset.Now;
@@ -636,6 +651,36 @@ namespace CalendarMaker.ViewModels
                 // 起動時の取得失敗は無視して、キャッシュ（あれば）で続ける
                 return false;
             }
+            finally
+            {
+                _refreshing = false;
+            }
+        }
+
+        private bool _refreshing;
+
+        /// <summary>取得元にまだデータが無かった年（同じ起動中に何度も取りに行かないため）。</summary>
+        private readonly HashSet<int> _missingYears = new();
+
+        /// <summary>カレンダーに出る日付（前月末・翌月頭の月外の日を含む）の年。</summary>
+        private IEnumerable<int> NeededHolidayYears()
+        {
+            int from = Settings.StartMonth.AddDays(-7).Year;
+            int to = Settings.EndMonthLastDay.AddDays(14).Year;
+            return Enumerable.Range(from, to - from + 1);
+        }
+
+        /// <summary>
+        /// 期間を変えて、祝日データの無い年が入ったら裏で取りに行く（失敗しても黙って続ける）。
+        /// 取得元にまだ無い年は、同じ起動中には取りに行き直さない。
+        /// </summary>
+        private async void EnsureHolidaysForPeriod()
+        {
+            if (_refreshing) return;
+            var have = _allHolidays.Select(h => h.Date.Year).ToHashSet();
+            if (NeededHolidayYears().All(y => have.Contains(y) || _missingYears.Contains(y))) return;
+            try { await RefreshHolidaysAsync(suppressErrors: true); }
+            catch { /* 取得できなくても、手元のデータで続ける */ }
         }
 
         // ------------------------------------------------------------------
@@ -676,7 +721,14 @@ namespace CalendarMaker.ViewModels
         {
             var data = ProjectStore.Load(path);
             var missing = ApplyProject(data);
-            if (rememberPath) CurrentFilePath = path;
+            if (rememberPath)
+            {
+                CurrentFilePath = path;
+                // 開いたファイルの期間に祝日データの無い年があれば取りに行く
+                // （起動時の前回状態の復元では、直後に画面側が祝日を取り直すので不要）
+                EnsureHolidaysForPeriod();
+            }
+            OnPropertyChanged(nameof(HolidayStatusText));
             return missing;
         }
 
