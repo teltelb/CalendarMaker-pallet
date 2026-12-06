@@ -9,4 +9,13 @@ namespace CalendarMaker.Models
         Grid4x3,
         Grid3x4
     }
+
+    /// <summary>縦用紙の表紙の見本（タイトルの大きさ・高さと、見本どおりの色が変わる）。</summary>
+    public enum PortraitCoverStyle
+    {
+        /// <summary>見本「壁掛けカレンダー縦 (2).pdf」：タイトル・サブタイトルともグレー。</summary>
+        Gray,
+        /// <summary>見本「壁掛けカレンダー縦 - A3表紙.pdf」：タイトルが大きめで朱色、サブタイトルはピンク。</summary>
+        Red
+    }
 }

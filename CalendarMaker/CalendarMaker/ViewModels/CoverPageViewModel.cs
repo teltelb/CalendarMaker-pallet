@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 
@@ -16,14 +16,16 @@ namespace CalendarMaker.ViewModels
         public string Subtitle { get; init; } = string.Empty;
 
         /// <summary>Freeze 済み（PDF 出力スレッドからも使う）。</summary>
-        public Brush TextBrush { get; init; } = Brushes.Black;
+        public Brush TitleBrush { get; init; } = Brushes.Black;
+        public Brush SubtitleBrush { get; init; } = Brushes.Black;
         public Brush MarkBrush { get; init; } = Brushes.Gray;
 
         public IReadOnlyList<CoverDecorLineViewModel> DecorLines { get; init; } = new List<CoverDecorLineViewModel>();
         public IReadOnlyList<CoverTileViewModel> Tiles { get; init; } = new List<CoverTileViewModel>();
 
         /// <summary>タイトル・サブタイトルの枠（幅はページ幅）の左端。見本どおり中心をずらすために使う。</summary>
-        public double TextLeft { get; init; }
+        public double TitleLeft { get; init; }
+        public double SubtitleLeft { get; init; }
 
         public double TitleTop { get; init; }
         public double TitleBoxHeight { get; init; }

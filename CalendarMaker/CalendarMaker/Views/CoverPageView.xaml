@@ -62,28 +62,34 @@
         </ItemsControl>
 
         <!-- タイトル -->
-        <Border Canvas.Left="{Binding TextLeft}"
+        <Border Canvas.Left="{Binding TitleLeft}"
                 Canvas.Top="{Binding TitleTop}"
                 Width="{Binding DesignDipW}"
                 Height="{Binding TitleBoxHeight}">
             <TextBlock Text="{Binding Title}"
-                       Foreground="{Binding TextBrush}"
+                       Foreground="{Binding TitleBrush}"
                        FontFamily="{StaticResource NumberFont}"
                        FontSize="{Binding TitleFontSize}"
                        TextAlignment="Center"
                        VerticalAlignment="Top"
                        TextTrimming="CharacterEllipsis"
-                       Margin="20,0"/>
+                       Margin="20,0"
+                       RenderTransformOrigin="0.5,0.5">
+                <!-- 見本の PDF は Impact の文字送りが本来の値より 0.16% 狭い（3 つの見本とも同じ比率）ので、横幅だけ合わせる -->
+                <TextBlock.RenderTransform>
+                    <ScaleTransform ScaleX="0.9984"/>
+                </TextBlock.RenderTransform>
+            </TextBlock>
         </Border>
 
         <!-- サブタイトル -->
-        <Border Canvas.Left="{Binding TextLeft}"
+        <Border Canvas.Left="{Binding SubtitleLeft}"
                 Canvas.Top="{Binding SubtitleTop}"
                 Width="{Binding DesignDipW}"
                 Height="{Binding SubtitleBoxHeight}">
             <!-- 書体は見本どおり、縦は MS Pゴシック、横は M PLUS 1 Code -->
             <TextBlock Text="{Binding Subtitle}"
-                       Foreground="{Binding TextBrush}"
+                       Foreground="{Binding SubtitleBrush}"
                        FontSize="{Binding SubtitleFontSize}"
                        TextAlignment="Center"
                        VerticalAlignment="Top"

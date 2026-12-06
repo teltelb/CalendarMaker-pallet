@@ -44,6 +44,7 @@ namespace CalendarMaker.Services
                 CoverTitle = s.CoverTitle,
                 CoverSubtitle = s.CoverSubtitle,
                 CoverTextColor = s.CoverTextColor,
+                PortraitCoverStyle = s.PortraitCoverStyle,
                 CoverLayout = s.CoverLayout,
                 Images = Enumerable.Range(0, CalendarSettings.MonthCount).Select(i => new MonthImageData
                 {
@@ -92,7 +93,8 @@ namespace CalendarMaker.Services
         public bool CoverEnabled { get; set; } = true;
         public string CoverTitle { get; set; } = string.Empty;
         public string CoverSubtitle { get; set; } = string.Empty;
-        public string CoverTextColor { get; set; } = "#E8779F";
+        public string CoverTextColor { get; set; } = CalendarSettings.AutoColor;
+        public PortraitCoverStyle PortraitCoverStyle { get; set; }
         public CoverLayoutType CoverLayout { get; set; }
         public List<MonthImageData> Images { get; set; } = new();
         public List<AnniversaryData> Anniversaries { get; set; } = new();

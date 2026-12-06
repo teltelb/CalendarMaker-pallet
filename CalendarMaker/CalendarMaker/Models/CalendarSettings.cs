@@ -46,7 +46,12 @@ namespace CalendarMaker.Models
         /// <summary>空なら「{開始年} Calendar」を表示。</summary>
         public string CoverTitle { get; set; } = string.Empty;
         public string CoverSubtitle { get; set; } = string.Empty;
-        public string CoverTextColor { get; set; } = "#E8779F";
+        /// <summary>"auto" なら見本どおりの色（タイトルとサブタイトルで違うこともある）。それ以外は #RRGGBB で両方に使う。</summary>
+        public string CoverTextColor { get; set; } = AutoColor;
+        public PortraitCoverStyle PortraitCoverStyle { get; set; } = PortraitCoverStyle.Gray;
+
+        public const string AutoColor = "auto";
+        public bool CoverUsesSampleColors => string.Equals(CoverTextColor, AutoColor, System.StringComparison.OrdinalIgnoreCase);
         public CoverLayoutType CoverLayout { get; set; } = CoverLayoutType.Auto;
 
         // ---- 祝日・記念日 ----

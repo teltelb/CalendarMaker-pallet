@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -90,6 +90,12 @@ namespace CalendarMaker.ViewModels
             new NamedOption<CoverLayoutType>(CoverLayoutType.Grid6x2, "6 列 × 2 段"),
             new NamedOption<CoverLayoutType>(CoverLayoutType.Grid4x3, "4 列 × 3 段"),
             new NamedOption<CoverLayoutType>(CoverLayoutType.Grid3x4, "3 列 × 4 段"),
+        };
+
+        public IReadOnlyList<NamedOption<PortraitCoverStyle>> PortraitCoverStyleOptions { get; } = new[]
+        {
+            new NamedOption<PortraitCoverStyle>(PortraitCoverStyle.Gray, "グレー（見本「縦 (2)」）"),
+            new NamedOption<PortraitCoverStyle>(PortraitCoverStyle.Red, "大きめ朱色タイトル（見本「縦 A3表紙」）"),
         };
 
         public IReadOnlyList<NamedOption<string>> ColorOptions { get; } = new[]
@@ -246,11 +252,37 @@ namespace CalendarMaker.ViewModels
             set
             {
                 value = (value ?? string.Empty).Trim();
+                if (value.Length == 0) value = CalendarSettings.AutoColor;
                 if (Settings.CoverTextColor == value) return;
                 Settings.CoverTextColor = value;
+                if (!Settings.CoverUsesSampleColors) _lastManualCoverColor = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(CoverUseSampleColors));
+                OnPropertyChanged(nameof(CoverColorCode));
                 Rebuild(selectCover: true);
             }
+        }
+
+        private string _lastManualCoverColor = "#E8779F";
+
+        /// <summary>見本どおりの色（縦グレー＝#999D99、縦A3表紙＝朱色＋ピンク、横＝ピンク）にするなら true。</summary>
+        public bool CoverUseSampleColors
+        {
+            get => Settings.CoverUsesSampleColors;
+            set => CoverTextColor = value ? CalendarSettings.AutoColor : _lastManualCoverColor;
+        }
+
+        /// <summary>色コード欄。見本どおりのときは空。</summary>
+        public string CoverColorCode
+        {
+            get => Settings.CoverUsesSampleColors ? string.Empty : Settings.CoverTextColor;
+            set { if (!string.IsNullOrWhiteSpace(value)) CoverTextColor = value; else OnPropertyChanged(); }
+        }
+
+        public PortraitCoverStyle PortraitCoverStyle
+        {
+            get => Settings.PortraitCoverStyle;
+            set { if (Settings.PortraitCoverStyle == value) return; Settings.PortraitCoverStyle = value; OnPropertyChanged(); Rebuild(selectCover: true); }
         }
 
         public CoverLayoutType CoverLayout
@@ -776,6 +808,7 @@ namespace CalendarMaker.ViewModels
                 CoverTitle = d.CoverTitle,
                 CoverSubtitle = d.CoverSubtitle,
                 CoverTextColor = d.CoverTextColor,
+                PortraitCoverStyle = d.PortraitCoverStyle,
                 CoverLayout = d.CoverLayout
             };
         }
@@ -798,7 +831,11 @@ namespace CalendarMaker.ViewModels
                 Settings.CoverEnabled = data.CoverEnabled;
                 Settings.CoverTitle = data.CoverTitle ?? string.Empty;
                 Settings.CoverSubtitle = data.CoverSubtitle ?? string.Empty;
-                Settings.CoverTextColor = string.IsNullOrWhiteSpace(data.CoverTextColor) ? "#222222" : data.CoverTextColor;
+                // 空や旧版の既定色（#E8779F）は「見本どおり」として読む
+                Settings.CoverTextColor = string.IsNullOrWhiteSpace(data.CoverTextColor)
+                    || string.Equals(data.CoverTextColor.Trim(), "#E8779F", StringComparison.OrdinalIgnoreCase)
+                    ? CalendarSettings.AutoColor : data.CoverTextColor.Trim();
+                Settings.PortraitCoverStyle = Enum.IsDefined(data.PortraitCoverStyle) ? data.PortraitCoverStyle : PortraitCoverStyle.Gray;
                 Settings.CoverLayout = data.CoverLayout;
 
                 Settings.Anniversaries.Clear();

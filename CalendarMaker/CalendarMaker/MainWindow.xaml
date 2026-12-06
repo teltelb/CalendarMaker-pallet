@@ -243,7 +243,18 @@
                                     <TextBlock Text="サブタイトル" Style="{StaticResource SectionTitle}" Margin="0,8,0,6"/>
                                     <TextBox Text="{Binding CoverSubtitle, UpdateSourceTrigger=PropertyChanged, Delay=400}"/>
 
+                                    <TextBlock Text="縦用紙の表紙の見本" Style="{StaticResource SectionTitle}" Margin="0,8,0,6"/>
+                                    <ComboBox ItemsSource="{Binding PortraitCoverStyleOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding PortraitCoverStyle}"
+                                              IsEnabled="{Binding IsPortrait}"/>
+                                    <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
+                                               Text="タイトルの大きさ・高さと、見本どおりの色が変わります。横用紙の表紙は見本が 1 種類なので選べません。"/>
+
                                     <TextBlock Text="文字の色" Style="{StaticResource SectionTitle}" Margin="0,8,0,6"/>
+                                    <CheckBox Content="見本どおりの色にする" IsChecked="{Binding CoverUseSampleColors}" Margin="0,0,0,6"
+                                              ToolTip="縦・グレー＝#999D99／縦・朱色＝タイトル #E83820・サブタイトル #EC7AAC／横＝#EC7AAC"/>
+                                    <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,6"
+                                               Text="下の色を選ぶと、タイトルとサブタイトルの両方がその色になります。"/>
                                     <ItemsControl ItemsSource="{Binding ColorOptions}" Margin="0,0,0,6">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -262,10 +273,10 @@
                                     </ItemsControl>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="色コード" VerticalAlignment="Center" Margin="0,0,8,8"/>
-                                        <TextBox Width="110" Text="{Binding CoverTextColor, UpdateSourceTrigger=LostFocus}" KeyDown="CommitOnEnter_KeyDown"
-                                                 ToolTip="#RRGGBB の形で入力（例：#E8779F）"/>
+                                        <TextBox Width="110" Text="{Binding CoverColorCode, UpdateSourceTrigger=LostFocus}" KeyDown="CommitOnEnter_KeyDown"
+                                                 ToolTip="#RRGGBB の形で入力（例：#E8779F）。入力すると見本どおりの色は外れます。"/>
                                         <Border Width="28" Height="22" Margin="8,0,0,8" BorderBrush="#BDC1C6" BorderThickness="1"
-                                                Background="{Binding CoverTextColor, FallbackValue=Black}"/>
+                                                Background="{Binding CoverColorCode, FallbackValue=Transparent, TargetNullValue=Transparent}"/>
                                     </StackPanel>
 
                                     <TextBlock Text="写真の並べ方" Style="{StaticResource SectionTitle}" Margin="0,8,0,6"/>

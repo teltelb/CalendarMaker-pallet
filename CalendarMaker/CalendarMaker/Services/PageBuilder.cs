@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -42,7 +42,9 @@ namespace CalendarMaker.Services
                 }
 
                 string title = string.IsNullOrWhiteSpace(s.CoverTitle) ? $"{s.StartMonth.Year} Calendar" : s.CoverTitle.Trim();
-                pages.Add(CoverLayoutBuilder.Build(spec, s.CoverLayout, title, s.CoverSubtitle?.Trim() ?? string.Empty, ParseColor(s.CoverTextColor), images));
+                Color? color = s.CoverUsesSampleColors ? null : ParseColor(s.CoverTextColor);
+                pages.Add(CoverLayoutBuilder.Build(spec, s.CoverLayout, title, s.CoverSubtitle?.Trim() ?? string.Empty,
+                    s.PortraitCoverStyle, color, images));
             }
 
             for (int i = 0; i < CalendarSettings.MonthCount; i++)
